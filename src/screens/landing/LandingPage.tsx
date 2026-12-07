@@ -1728,7 +1728,7 @@ export const LandingPage: React.FC = () => {
                   <b style={{ color: '#FFFFFF' }}>Google Play</b>
                 </span>
               </a>
-              <a className="store" href="#">
+              <a className="store" href="https://apps.apple.com/in/app/counter365/id6821890701" target="_blank" rel="noreferrer">
                 <svg>
                   <use href="#ap" />
                 </svg>
@@ -2117,7 +2117,7 @@ export const LandingPage: React.FC = () => {
                 <b style={{ color: '#FFFFFF' }}>Google Play</b>
               </span>
             </a>
-            <a className="store" href="#">
+            <a className="store" href="https://apps.apple.com/in/app/counter365/id6821890701" target="_blank" rel="noreferrer">
               <svg>
                 <use href="#ap" />
               </svg>
@@ -2195,9 +2195,10 @@ export const LandingPage: React.FC = () => {
                 </a>
                 <a
                   className="ft-store-btn"
-                  href="#"
-                  onClick={(e) => e.preventDefault()}
-                  title="Coming soon to App Store"
+                  href="https://apps.apple.com/in/app/counter365/id6821890701"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Download Counter 365 on the App Store"
                   aria-label="Download Counter 365 on the App Store"
                 >
                   <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF" style={{ flexShrink: 0 }}>
