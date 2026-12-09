@@ -987,11 +987,11 @@ export const LoginScreen: React.FC = () => {
                         />
                         <span>
                           I agree to the{' '}
-                          <a href="/terms" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
-                            Terms of Service
+                          <a href="/terms-of-condition" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                            Terms & Conditions
                           </a>{' '}
                           and{' '}
-                          <a href="/privacy" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                          <a href="/privacy-policy" target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
                             Privacy Policy
                           </a>
                         </span>

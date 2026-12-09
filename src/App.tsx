@@ -5,6 +5,7 @@ import { LoginScreen } from './screens/LoginScreen';
 import { RegisterScreen } from './screens/RegisterScreen';
 import { DashboardApp } from './screens/dashboard/DashboardApp';
 import { PublicInvoiceScreen } from './screens/public/PublicInvoiceScreen';
+import { PrivacyPolicyScreen, TermsOfConditionScreen } from './screens/legal/LegalPage';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -90,6 +91,13 @@ export const App: React.FC = () => {
           <Route path="/b/:billId" element={<PublicInvoiceScreen />} />
           <Route path="/invoice/:billId" element={<PublicInvoiceScreen />} />
           <Route path="/receipt/:billId" element={<PublicInvoiceScreen />} />
+
+          {/* 6. Legal Pages */}
+          <Route path="/privacy-policy" element={<PrivacyPolicyScreen />} />
+          <Route path="/terms-of-condition" element={<TermsOfConditionScreen />} />
+          <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />
+          <Route path="/terms" element={<Navigate to="/terms-of-condition" replace />} />
+          <Route path="/terms-and-conditions" element={<Navigate to="/terms-of-condition" replace />} />
 
           {/* Fallback */}
           <Route path="*" element={<Navigate to="/" replace />} />
