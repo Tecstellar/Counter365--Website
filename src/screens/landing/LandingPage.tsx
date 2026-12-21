@@ -998,378 +998,198 @@ export const LandingPage: React.FC = () => {
         .policy-body ul { margin: 0 0 12px; padding-left: 20px; }
         .policy-body li { margin-bottom: 6px; }
 
-        /* Enhanced Modern Minimalist Footer */
+        /* Minimalist Enterprise Footer */
         footer.ft {
-          position: relative;
-          overflow: hidden;
-          background: #0d0a07;
-          background-image:
-            radial-gradient(ellipse 90% 45% at 50% -5%, rgba(255, 95, 0, 0.09), transparent 60%),
-            radial-gradient(circle at 10% 90%, rgba(255, 122, 41, 0.04), transparent 50%),
-            radial-gradient(circle at 90% 90%, rgba(255, 95, 0, 0.03), transparent 50%);
-          color: #c5b9ac;
-          padding: 32px 0 20px;
-          font-size: 0.92rem;
+          background: #121010;
+          color: #F4EFEA;
+          padding: 80px 0 0;
           border-top: 1px solid rgba(255, 255, 255, 0.08);
         }
 
-        .ft-top-banner {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 16px;
-          padding-bottom: 14px;
-          margin-bottom: 18px;
-          border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-          flex-wrap: wrap;
+        .ft-wrap {
+          max-width: 1220px;
+          margin: 0 auto;
+          padding: 0 24px;
         }
 
-        .ft-status-pill {
+        .ft-grid {
+          display: grid;
+          grid-template-columns: 1.6fr 1fr 1fr 1fr;
+          gap: 64px;
+          padding-bottom: 72px;
+        }
+
+        .ft-brand-logo {
           display: inline-flex;
           align-items: center;
-          gap: 7px;
-          padding: 5px 12px;
-          border-radius: 999px;
-          background: rgba(46, 155, 106, 0.12);
-          border: 1px solid rgba(46, 155, 106, 0.28);
-          font-size: 0.76rem;
-          font-weight: 600;
-          color: #38c182;
-          letter-spacing: 0.02em;
+          text-decoration: none;
         }
 
-        .ft-status-dot {
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          background: #2E9B6A;
-          box-shadow: 0 0 8px #2E9B6A;
-          animation: ft_pulse 2s infinite ease-in-out;
+        .ft-brand-logo img {
+          height: 30px;
+          width: auto;
+          object-fit: contain;
+          display: block;
         }
 
-        @keyframes ft_pulse {
-          0%, 100% { opacity: 1; transform: scale(1); }
-          50% { opacity: 0.45; transform: scale(0.85); }
+        .ft-desc {
+          color: #9A928B;
+          font-size: 15px;
+          line-height: 1.7;
+          margin: 18px 0 28px;
+          max-width: 360px;
         }
 
-        .ft-tagline-muted {
-          font-size: 0.85rem;
-          color: #8c8275;
-          letter-spacing: -0.01em;
+        .ft-stores {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 10px;
         }
 
-        .fg {
-          display: grid;
-          grid-template-columns: 1.5fr 0.9fr 1.15fr 0.9fr;
-          gap: 36px;
-          position: relative;
-          z-index: 2;
+        .ft-store {
+          display: inline-flex;
+          align-items: center;
+          gap: 10px;
+          border: 1px solid rgba(255, 255, 255, 0.08);
+          border-radius: 10px;
+          padding: 9px 14px;
+          text-decoration: none;
+          color: #F4EFEA;
+          transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease;
         }
 
-        .fg h4 {
-          font: 700 11px "DM Sans", sans-serif;
-          letter-spacing: 0.16em;
+        .ft-store:hover {
+          border-color: rgba(242, 106, 33, 0.55);
+          background: rgba(255, 255, 255, 0.04);
+          transform: translateY(-1px);
+        }
+
+        .ft-store small {
+          display: block;
+          font-size: 10px;
+          color: #9A928B;
+          letter-spacing: 0.04em;
           text-transform: uppercase;
-          color: #ffffff;
-          opacity: 0.5;
-          margin-bottom: 14px;
+          line-height: 1.2;
         }
 
-        .fg-links {
+        .ft-store span {
+          display: block;
+          font-size: 14px;
+          font-weight: 600;
+          color: #F4EFEA;
+          line-height: 1.25;
+        }
+
+        footer.ft h4 {
+          font-family: "DM Sans", system-ui, sans-serif;
+          font-size: 13px;
+          font-weight: 600;
+          color: #F4EFEA;
+          margin: 0 0 22px;
+          letter-spacing: normal;
+        }
+
+        footer.ft ul {
           list-style: none;
           padding: 0;
           margin: 0;
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
         }
 
-        .fg-links li a, .fg a.fl {
-          color: #bdb0a2;
-          text-decoration: none;
-          font-size: 0.88rem;
-          transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-        }
-
-        .fg-links li a:hover, .fg a.fl:hover {
-          color: #ffffff;
-          transform: translateX(2px);
-        }
-
-        .ft-contact-card {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-        }
-
-        .ft-contact-phone {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          color: #ffffff;
-          font-weight: 700;
-          font-size: 1.02rem;
-          letter-spacing: -0.01em;
-          text-decoration: none;
-          transition: color 0.18s;
-        }
-
-        .ft-contact-phone:hover {
-          color: #FF7A29;
-        }
-
-        .ft-social-link {
-          display: inline-flex;
-          align-items: center;
-          gap: 8px;
-          color: #d1c5b8;
-          font-size: 0.86rem;
-          font-weight: 500;
-          text-decoration: none;
-          transition: all 0.18s ease;
-          padding: 2px 0;
-        }
-
-        .ft-social-link:hover {
-          color: #ffffff;
-          transform: translateX(2px);
-        }
-
-        .ft-timing-note {
-          font-size: 0.78rem;
-          color: #7d7367;
+        footer.ft li {
+          margin-bottom: 14px;
+          font-size: 15px;
+          color: #9A928B;
           line-height: 1.45;
-          margin: 2px 0 0;
         }
 
-        /* Stacked & Responsive Store Badges in Footer */
-        .ft-stores-col {
-          display: flex;
-          flex-direction: column;
-          gap: 10px;
-          width: 100%;
-          max-width: 240px;
+        footer.ft li:last-child {
+          margin-bottom: 0;
+        }
+
+        footer.ft li a {
+          color: #9A928B;
+          text-decoration: none;
+          transition: color 0.18s ease;
+        }
+
+        footer.ft li a:hover {
+          color: #F4EFEA;
+        }
+
+        .ft-phone {
+          display: inline-block;
+          font-size: 15px;
+          color: #F4EFEA;
+          font-weight: 500;
+          margin-bottom: 14px;
+          text-decoration: none;
+          transition: color 0.18s ease;
+        }
+
+        .ft-phone:hover {
+          color: #F26A21;
+        }
+
+        .ft-sub {
+          font-size: 13px;
+          color: #6B645F;
+          line-height: 1.6;
           margin-top: 14px;
         }
 
-        .ft-store-btn {
-          display: inline-flex !important;
-          align-items: center !important;
-          gap: 12px !important;
-          width: 100% !important;
-          max-width: 240px !important;
-          box-sizing: border-box !important;
-          background: rgba(255, 255, 255, 0.05) !important;
-          border: 1px solid rgba(255, 255, 255, 0.15) !important;
-          padding: 9px 15px !important;
-          border-radius: 12px !important;
-          text-decoration: none !important;
-          color: #FFFFFF !important;
-          transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1) !important;
-          cursor: pointer !important;
-          -webkit-tap-highlight-color: transparent;
-        }
-
-        .ft-store-btn:hover {
-          background: rgba(255, 255, 255, 0.1) !important;
-          border-color: rgba(255, 122, 41, 0.6) !important;
-          transform: translateY(-2px) !important;
-          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4) !important;
-        }
-
-        .ft-store-btn:active {
-          transform: scale(0.98) !important;
-          background: rgba(255, 255, 255, 0.15) !important;
-        }
-
-        .fbig {
-          position: relative;
-          z-index: 1;
-          margin: 24px 0 16px;
-          text-align: center;
-          user-select: none;
-          pointer-events: none;
-        }
-
-        .fbig img {
-          display: block;
-          margin: auto;
-          width: min(600px, 80%);
-          height: auto;
-          opacity: 0.07;
-          filter: drop-shadow(0 0 40px rgba(255, 95, 0, 0.08));
-        }
-
-        /* Bottom Bar */
-        .fb {
+        .ft-bottom {
+          border-top: 1px solid rgba(255, 255, 255, 0.08);
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 16px;
-          border-top: 1px solid rgba(255, 255, 255, 0.09);
-          padding-top: 20px;
-          font-size: 0.84rem;
-          position: relative;
-          z-index: 3;
+          gap: 20px;
+          flex-wrap: wrap;
+          padding: 28px 0 32px;
+          font-size: 14px;
+          color: #6B645F;
         }
 
-        .fb-left {
+        .ft-right {
           display: flex;
           align-items: center;
-          gap: 10px;
-          color: #8c8275;
-          font-size: 0.82rem;
-          letter-spacing: -0.01em;
+          gap: 24px;
+          flex-wrap: wrap;
         }
 
-        .fb-center {
-          display: flex;
-          align-items: center;
-          justify-content: center;
+        .ft-sep {
+          width: 1px;
+          height: 14px;
+          background: rgba(255, 255, 255, 0.08);
         }
 
-        .fb-right {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-        }
-
-        /* Powered by Tecstellar Badge */
-        .ft-powered-block {
+        .ft-powered {
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          background: rgba(255, 255, 255, 0.03);
-          border: 1px solid rgba(255, 255, 255, 0.09);
-          padding: 5px 8px 5px 12px;
-          border-radius: 999px;
-          transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
-          backdrop-filter: blur(10px);
-          -webkit-backdrop-filter: blur(10px);
+          color: #6B645F;
         }
 
-        .ft-powered-block:hover {
-          background: rgba(255, 255, 255, 0.06);
-          border-color: rgba(255, 255, 255, 0.18);
-          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-        }
-
-        .ft-powered-txt {
-          font-size: 0.74rem;
-          font-weight: 500;
-          letter-spacing: 0.04em;
-          text-transform: uppercase;
-          color: #9c9285;
-          white-space: nowrap;
-        }
-
-        .ft-tecstellar-chip {
+        .ft-tecstellar-link {
           display: inline-flex;
           align-items: center;
-          gap: 8px;
-          background: rgba(255, 255, 255, 0.09);
-          border: 1px solid rgba(255, 255, 255, 0.2);
-          padding: 5px 13px 5px 10px;
-          border-radius: 999px;
           text-decoration: none;
-          transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-          box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+          opacity: 0.9;
+          transition: opacity 0.18s ease, transform 0.18s ease;
         }
 
-        .ft-tecstellar-chip:hover {
-          background: linear-gradient(135deg, rgba(255, 122, 41, 0.24) 0%, rgba(255, 255, 255, 0.12) 100%);
-          border-color: rgba(255, 122, 41, 0.65);
-          box-shadow: 0 4px 18px rgba(255, 122, 41, 0.3);
+        .ft-tecstellar-link:hover {
+          opacity: 1;
           transform: translateY(-1px);
         }
 
-        .ft-tecstellar-logo-img {
-          height: 19px;
-          width: auto;
-          max-width: 140px;
-          object-fit: contain;
-          display: block;
-          filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.4));
-        }
-
-        .ft-tecstellar-emblem-img {
+        .ft-tecstellar-logo {
           height: 18px;
-          width: 18px;
+          width: auto;
+          max-width: 120px;
           object-fit: contain;
           display: block;
-          filter: brightness(1.2);
         }
-
-        .ft-tecstellar-name {
-          font-size: 0.86rem;
-          font-weight: 700;
-          letter-spacing: -0.01em;
-          color: #ffffff;
-          line-height: 1;
-        }
-
-        .ft-tecstellar-arrow {
-          color: #FF7A29;
-          display: inline-flex;
-          align-items: center;
-          transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.2s;
-        }
-
-        .ft-tecstellar-chip:hover .ft-tecstellar-arrow {
-          transform: translate(2px, -2px);
-          color: #ff9d5c;
-        }
-
-        .ft-admin-pill {
-          display: inline-flex;
-          align-items: center;
-          padding: 5px 12px;
-          border-radius: 999px;
-          background: rgba(255, 255, 255, 0.04);
-          border: 1px solid rgba(255, 255, 255, 0.09);
-          font-size: 0.8rem;
-          font-weight: 600;
-          color: #d1c5b8;
-          text-decoration: none;
-          transition: all 0.2s ease;
-          letter-spacing: 0.01em;
-        }
-
-        .ft-admin-pill:hover {
-          background: rgba(255, 255, 255, 0.09);
-          color: #ffffff;
-          border-color: rgba(255, 255, 255, 0.22);
-          transform: translateY(-1px);
-        }
-
-        .ft-back-to-top {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 32px;
-          height: 32px;
-          border-radius: 50%;
-          background: rgba(255, 255, 255, 0.05);
-          border: 1px solid rgba(255, 255, 255, 0.12);
-          color: #a3988b;
-          text-decoration: none;
-          cursor: pointer;
-          transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .ft-back-to-top:hover {
-          background: rgba(255, 255, 255, 0.12);
-          border-color: rgba(255, 122, 41, 0.55);
-          color: #ffffff;
-          transform: translateY(-2px);
-        }
-
-        .fl { color: #fff; text-decoration: none; }
-        .fl:hover { text-decoration: underline; }
 
         @media (max-width: 991px) {
           nav.pn {
@@ -1420,22 +1240,19 @@ export const LandingPage: React.FC = () => {
 
         @media (max-width: 860px) {
           .hero .wrap, .cmp, .lang { grid-template-columns: 1fr; }
-          .fg { grid-template-columns: 1fr 1fr; gap: 36px; }
-          .fb { flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 20px; }
-          .fb-left, .fb-center, .fb-right { justify-content: center; }
+          .ft-grid { grid-template-columns: 1fr 1fr; gap: 40px; padding-bottom: 56px; }
+          .ft-bottom { flex-direction: column; align-items: flex-start; gap: 16px; }
+          .ft-right { gap: 16px; }
           .bc, .bc.w { grid-column: span 6; }
           .stats { grid-template-columns: 1fr; }
           section { padding: 64px 0; }
           .band, .fin { margin: 0 12px; }
-          footer.ft { padding-bottom: 40px; }
         }
 
         @media (max-width: 600px) {
-          .fg { grid-template-columns: 1fr; gap: 32px; }
-          .ft-top-banner { flex-direction: column; align-items: flex-start; gap: 14px; }
-          .fb-left { flex-direction: column; gap: 4px; }
-          .ft-stores-col { max-width: 100%; }
-          .ft-store-btn { max-width: 100% !important; }
+          footer.ft { padding: 56px 0 0; }
+          .ft-grid { grid-template-columns: 1fr; gap: 36px; padding-bottom: 48px; }
+          .ft-sep { display: none; }
         }
       `}</style>
 
@@ -2131,273 +1948,165 @@ export const LandingPage: React.FC = () => {
 
       {/* Footer */}
       <footer className="ft">
-        <div className="wrap">
-          {/* Top Banner with Status Indicator */}
-          <div className="ft-top-banner">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
-              <div className="ft-status-pill">
-                <span className="ft-status-dot"></span>
-                <span>Active Cloud Billing Network</span>
-              </div>
-              <span className="ft-tagline-muted">Built for high-speed retail and counter businesses</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <button
-                className="btn sm"
-                onClick={() => navigate('/login')}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.08)',
-                  color: '#ffffff',
-                  border: '1px solid rgba(255, 255, 255, 0.14)',
-                  fontSize: '0.82rem',
-                  padding: '7px 16px',
-                  borderRadius: '999px',
-                  cursor: 'pointer',
-                  fontWeight: 600,
-                  transition: 'all 0.2s ease',
-                }}
-              >
-                Launch Web App →
-              </button>
-            </div>
-          </div>
-
-          {/* 4-Column Grid */}
-          <div className="fg">
-            {/* Col 1: Brand & Stores */}
+        <div className="ft-wrap">
+          <div className="ft-grid">
+            {/* Column 1: Counter365 Brand & Store Links */}
             <div>
-              <a className="logo" href="#top" onClick={(e) => handleNavClick(e, 'top')}>
-                <img src="/counter365_logo_white.png" alt="Counter 365" style={{ height: '30px', width: 'auto', objectFit: 'contain', display: 'block' }} />
+              <a
+                className="ft-brand-logo"
+                href="#top"
+                onClick={(e) => handleNavClick(e, 'top')}
+                aria-label="Counter365 Home"
+              >
+                <img src="/counter365_logo_white.png" alt="Counter365" />
               </a>
-              <p style={{ margin: '8px 0 12px', maxWidth: '34ch', lineHeight: 1.5, color: '#a3988b', fontSize: '0.86rem' }}>
-                Effortless 3-second billing, real-time inventory, and khata dues tracking for restaurants, juice bars, tea counters & retail outlets.
+              <p className="ft-desc">
+                3-second billing, real-time inventory and khata tracking for restaurants, juice bars, tea counters and retail outlets.
               </p>
-              {/* Stacked Responsive Store Badges: Google Play on top, App Store on next line */}
-              <div className="ft-stores-col">
+              <div className="ft-stores">
                 <a
-                  className="ft-store-btn"
+                  className="ft-store"
                   href="https://play.google.com/store/apps/details?id=com.counterpro.app&pcampaignid=web_share"
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-label="Get Counter 365 on Google Play"
+                  aria-label="Get Counter365 on Google Play"
                 >
-                  <svg width="22" height="22" viewBox="0 0 24 24" style={{ flexShrink: 0 }}>
-                    <path fill="#00A0FF" d="M3.5 2.5 13 12l-9.5 9.5z" />
-                    <path fill="#00E676" d="M3.5 2.5 13 12l3.4-2.3z" />
-                    <path fill="#FF3A44" d="M3.5 21.5 13 12l3.4 2.3z" />
-                    <path fill="#FFD500" d="M16.4 9.7 20.5 12l-4.1 2.3L13 12z" />
+                  <svg width="18" height="20" viewBox="0 0 22 24" aria-hidden="true">
+                    <path d="M1 1l11 11L1 23z" fill="#34A853" />
+                    <path d="M1 1l15 8.5-4 2.5z" fill="#4285F4" />
+                    <path d="M1 23l15-8.5-4-2.5z" fill="#EA4335" />
+                    <path d="M16 9.5l4.5 2.5-4.5 2.5-4-2.5z" fill="#FBBC04" />
                   </svg>
-                  <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', lineHeight: 1.15 }}>
-                    <small style={{ color: 'rgba(255, 255, 255, 0.75)', fontSize: '9px', letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 600 }}>GET IT ON</small>
-                    <b style={{ color: '#FFFFFF', fontSize: '0.94rem', fontWeight: 700 }}>Google Play</b>
+                  <div>
+                    <small>Get it on</small>
+                    <span>Google Play</span>
                   </div>
                 </a>
                 <a
-                  className="ft-store-btn"
+                  className="ft-store"
                   href="https://apps.apple.com/in/app/counter365/id6821890701"
                   target="_blank"
                   rel="noopener noreferrer"
-                  title="Download Counter 365 on the App Store"
-                  aria-label="Download Counter 365 on the App Store"
+                  aria-label="Download Counter365 on the App Store"
                 >
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="#FFFFFF" style={{ flexShrink: 0 }}>
+                  <svg width="17" height="20" viewBox="0 0 24 24" fill="#fff" aria-hidden="true">
                     <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.37c.62-.75 1.04-1.8 0.92-2.85-.9.04-1.99.6-2.63 1.35-.57.65-1.07 1.71-.93 2.73 1 .08 2.02-.48 2.64-1.23z" />
                   </svg>
-                  <div style={{ display: 'flex', flexDirection: 'column', textAlign: 'left', lineHeight: 1.15 }}>
-                    <small style={{ color: 'rgba(255, 255, 255, 0.75)', fontSize: '9px', letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 600 }}>Download on the</small>
-                    <b style={{ color: '#FFFFFF', fontSize: '0.94rem', fontWeight: 700 }}>App Store</b>
+                  <div>
+                    <small>Download on the</small>
+                    <span>App Store</span>
                   </div>
                 </a>
               </div>
             </div>
 
-            {/* Col 2: Navigation */}
+            {/* Column 2: Product */}
             <div>
-              <h4>Explore</h4>
-              <ul className="fg-links">
+              <h4>Product</h4>
+              <ul>
                 <li>
                   <a href="#why" onClick={(e) => handleNavClick(e, 'why')}>
-                    Why Counter 365
+                    Why Counter365
                   </a>
                 </li>
                 <li>
                   <a href="#features" onClick={(e) => handleNavClick(e, 'features')}>
-                    Features & Hardware
+                    Features &amp; Hardware
                   </a>
                 </li>
                 <li>
                   <a href="#who" onClick={(e) => handleNavClick(e, 'who')}>
-                    Who It Is For
+                    Who It's For
                   </a>
                 </li>
                 <li>
                   <a href="#pricing" onClick={(e) => handleNavClick(e, 'pricing')}>
-                    Pricing & Plans
+                    Pricing &amp; Plans
                   </a>
                 </li>
                 <li>
-                  <a href="/login" onClick={(e) => { e.preventDefault(); navigate('/login'); }}>
-                    Start Free Trial
-                  </a>
+                  <Link to="/login">Start Free Trial</Link>
                 </li>
               </ul>
             </div>
 
-            {/* Col 3: Contact & Support */}
+            {/* Column 3: Contact */}
             <div>
-              <h4>Direct Contact</h4>
-              <div className="ft-contact-card">
-                <div>
-                  <span style={{ fontSize: '0.78rem', color: '#8f8578', display: 'block', marginBottom: '2px' }}>Demo & Sales Hotline</span>
-                  <a href="tel:+918870500106" className="ft-contact-phone">
-                    +91 88705 00106
-                  </a>
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '4px' }}>
+              <h4>Contact</h4>
+              <a href="tel:+918870500106" className="ft-phone">
+                +91 88705 00106
+              </a>
+              <ul>
+                <li>
                   <a
-                    className="ft-social-link"
                     href="https://wa.me/918870500106?text=Hi%20Counter%20365%2C%20I%20would%20like%20to%20request%20a%20free%20demo%20call."
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                   >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
-                      <path
-                        d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91C2.13 13.66 2.59 15.36 3.45 16.86L2.05 22L7.3 20.62C8.75 21.41 10.38 21.83 12.04 21.83C17.5 21.83 21.95 17.38 21.95 11.92C21.95 9.27 20.92 6.78 19.05 4.91C17.18 3.03 14.69 2 12.04 2Z"
-                        fill="#25D366"
-                      />
-                      <path
-                        d="M17.5 14.67C17.2 14.52 15.73 13.8 15.46 13.7C15.19 13.6 15 13.55 14.8 13.85C14.6 14.15 14.04 14.82 13.87 15.01C13.7 15.2 13.53 15.22 13.23 15.07C12.93 14.92 11.98 14.61 10.85 13.6C9.97 12.82 9.38 11.85 9.21 11.55C9.04 11.25 9.19 11.09 9.34 10.94C9.48 10.8 9.65 10.57 9.8 10.4C9.95 10.23 10 10.1 10.1 9.9C10.2 9.7 10.15 9.53 10.07 9.38C10 9.23 9.4 7.76 9.15 7.16C8.91 6.58 8.67 6.66 8.49 6.65C8.32 6.64 8.12 6.64 7.92 6.64C7.72 6.64 7.4 6.71 7.13 7.01C6.86 7.31 6.1 8.02 6.1 9.47C6.1 10.92 7.15 12.32 7.3 12.52C7.45 12.72 9.38 15.7 12.33 16.97C13.03 17.27 13.58 17.45 14.01 17.59C14.71 17.81 15.35 17.78 15.85 17.7C16.41 17.62 17.58 17 17.82 16.32C18.06 15.65 18.06 15.07 17.99 14.95C17.92 14.82 17.77 14.75 17.5 14.67Z"
-                        fill="#FFFFFF"
-                      />
-                    </svg>
-                    <span>WhatsApp Demo</span>
+                    WhatsApp Demo
                   </a>
-                  <a
-                    className="ft-social-link"
-                    href="https://instagram.com/stylefleet"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" style={{ flexShrink: 0 }}>
-                      <defs>
-                        <linearGradient id="ft-ig-grad" x1="2" y1="22" x2="22" y2="2" gradientUnits="userSpaceOnUse">
-                          <stop offset="0%" stopColor="#f09433" />
-                          <stop offset="25%" stopColor="#e6683c" />
-                          <stop offset="50%" stopColor="#dc2743" />
-                          <stop offset="75%" stopColor="#cc2366" />
-                          <stop offset="100%" stopColor="#bc1888" />
-                        </linearGradient>
-                      </defs>
-                      <rect x="2" y="2" width="20" height="20" rx="5.5" stroke="url(#ft-ig-grad)" strokeWidth="2" />
-                      <circle cx="12" cy="12" r="4.2" stroke="url(#ft-ig-grad)" strokeWidth="2" />
-                      <circle cx="17.5" cy="6.5" r="1.3" fill="url(#ft-ig-grad)" />
-                    </svg>
-                    <span>Instagram</span>
-                  </a>
-                </div>
-                <p className="ft-timing-note">
-                  Operating Hours: Mon – Sat<br />
-                  9:00 AM – 8:00 PM IST
-                </p>
-              </div>
-            </div>
-
-            {/* Col 4: Legal & System */}
-            <div>
-              <h4>Legal & Portal</h4>
-              <ul className="fg-links">
-                <li>
-                  <Link to="/privacy-policy">
-                    Privacy Policy
-                  </Link>
                 </li>
                 <li>
-                  <Link to="/terms-of-condition">
-                    Terms & Conditions
-                  </Link>
+                  <a
+                    href="https://instagram.com/stylefleet"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Instagram
+                  </a>
+                </li>
+              </ul>
+              <div className="ft-sub">Mon – Sat, 9:00 AM – 8:00 PM IST</div>
+            </div>
+
+            {/* Column 4: Company */}
+            <div>
+              <h4>Company</h4>
+              <ul>
+                <li>
+                  <Link to="/privacy-policy">Privacy Policy</Link>
+                </li>
+                <li>
+                  <Link to="/terms-of-condition">Terms &amp; Conditions</Link>
                 </li>
                 <li>
                   <a
                     href="https://counter365-admin.tecstellar.com/"
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                   >
-                    Admin Login ↗
+                    Admin Login
                   </a>
                 </li>
-                <li style={{ marginTop: '6px' }}>
-                  <span style={{ fontSize: '0.78rem', color: '#7a7063', display: 'block', lineHeight: 1.5 }}>
-                    GST Compliant · 100% Offline Capable · Encrypted Cloud Sync
-                  </span>
+                <li>
+                  <Link to="/login">Launch Web App</Link>
                 </li>
               </ul>
             </div>
           </div>
 
-          {/* Watermark Logo Silhouette */}
-          <div className="fbig" aria-hidden="true">
-            <img
-              src="/counter365_logo_white.png"
-              alt="Counter 365"
-            />
-          </div>
-
-          {/* Bottom Bar: Left (Copyright) | Center (Powered by Tecstellar) | Right (Admin Login & Top) */}
-          <div className="fb">
-            <div className="fb-left">
-              <span>© 2026 Counter 365. All rights reserved.</span>
-            </div>
-
-            {/* Bottom Center: Powered by Tecstellar (Clickable & Minimalist) */}
-            <div className="fb-center">
-              <div className="ft-powered-block">
-                <span className="ft-powered-txt">Powered by</span>
+          <div className="ft-bottom">
+            <div>© 2026 Counter365. All rights reserved.</div>
+            <div className="ft-right">
+              <span>GST Compliant · Works Offline · Encrypted Sync</span>
+              <span className="ft-sep" aria-hidden="true" />
+              <span className="ft-powered">
+                <span>Powered by</span>
                 <a
                   href="https://tecstellar.com"
                   target="_blank"
-                  rel="noreferrer"
-                  className="ft-tecstellar-chip"
-                  title="Tecstellar Technologies — Building Next-Gen Software"
+                  rel="noopener noreferrer"
+                  className="ft-tecstellar-link"
+                  title="Tecstellar"
+                  aria-label="Powered by Tecstellar"
                 >
                   <img
                     src="/tecstellar_logo.png"
                     alt="Tecstellar"
-                    className="ft-tecstellar-logo-img"
+                    className="ft-tecstellar-logo"
                   />
-                  <svg
-                    className="ft-tecstellar-arrow"
-                    width="11"
-                    height="11"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  >
-                    <line x1="7" y1="17" x2="17" y2="7" />
-                    <polyline points="7 7 17 7 17 17" />
-                  </svg>
                 </a>
-              </div>
-            </div>
-
-            <div className="fb-right">
-              <a
-                className="ft-back-to-top"
-                href="#top"
-                onClick={(e) => {
-                  e.preventDefault();
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-                title="Back to top"
-                aria-label="Back to top"
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="19" x2="12" y2="5" />
-                  <polyline points="5 12 12 5 19 12" />
-                </svg>
-              </a>
+              </span>
             </div>
           </div>
         </div>
