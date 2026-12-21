@@ -1026,7 +1026,7 @@ export const LandingPage: React.FC = () => {
         }
 
         .ft-brand-logo img {
-          height: 30px;
+          height: 42px;
           width: auto;
           object-fit: contain;
           display: block;
@@ -2088,8 +2088,6 @@ export const LandingPage: React.FC = () => {
           <div className="ft-bottom">
             <div>© 2026 Counter365. All rights reserved.</div>
             <div className="ft-right">
-              <span>GST Compliant · Works Offline · Encrypted Sync</span>
-              <span className="ft-sep" aria-hidden="true" />
               <span className="ft-powered">
                 <span>Powered by</span>
                 <a
