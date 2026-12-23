@@ -20,31 +20,38 @@ export const LandingPage: React.FC = () => {
   const [quantities, setQuantities] = useState<number[]>([0, 0, 0, 0, 0, 0]);
   const [shownTotal, setShownTotal] = useState<number>(0);
   const [receiptState, setReceiptState] = useState<'feed' | 'paid' | 'tear'>('feed');
-  const [selectedLang, setSelectedLang] = useState<'English' | 'தமிழ்' | 'हिन्दी'>('English');
-  const [selectedPlanModal, setSelectedPlanModal] = useState<{
+  interface LandingPricingPlan {
     id: string;
     duration: string;
     sub: string;
     price: number;
     originalPrice?: number;
-    offerPrice?: number;
-    ratePerMonth: string;
-    isPopular?: boolean;
+    savings?: number;
+    isOffer: boolean;
+    perDay: string;
+    ratePerMonth?: string;
     isBestValue?: boolean;
     features: string[];
-  } | null>(null);
+  }
+
+  const [selectedLang, setSelectedLang] = useState<'English' | 'தமிழ்' | 'हिन्दी'>('English');
+  const [pricingTab, setPricingTab] = useState<'offer' | 'regular'>('offer');
+  const [selectedPlanModal, setSelectedPlanModal] = useState<LandingPricingPlan | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState<boolean>(false);
 
-  const pricingPlans = [
+  const newUserOfferPlans: LandingPricingPlan[] = [
     {
       id: '3_months',
       duration: '3 Months',
-      sub: 'Quarterly Counter License',
-      price: 2999,
-      ratePerMonth: '₹999 / mo',
+      sub: '90 Days Access · Flat 50% Welcome Offer',
+      price: 1499,
+      originalPrice: 2999,
+      savings: 1500,
+      isOffer: true,
+      perDay: '₹16.66 / day',
       features: [
         'Unlimited Cloud Billing & KOT',
-        'Android Counter & Web App Sync',
+        'Android, iOS & Web App Sync',
         'Daily Register & Closing Reports',
         'WhatsApp Invoice Sharing',
         'Live Khata & Customer Ledger',
@@ -53,38 +60,93 @@ export const LandingPage: React.FC = () => {
     {
       id: '6_months',
       duration: '6 Months',
-      sub: 'Semi-Annual Counter License',
-      price: 5499,
-      originalPrice: 5999,
-      offerPrice: 5499,
-      ratePerMonth: '₹916 / mo',
-      isPopular: true,
+      sub: '180 Days Access · Welcome Offer',
+      price: 2999,
+      originalPrice: 5499,
+      savings: 2500,
+      isOffer: true,
+      perDay: '₹16.66 / day',
       features: [
         'Everything in 3 Months Plan',
-        'Priority 24/7 Counter Assistance',
-        'Custom Thermal Receipt Templates',
         'Multi-Cashier & Staff Permissions',
+        'Custom Thermal Receipt Templates',
+        'Priority Phone & WhatsApp Support',
         'Instant Low-Stock & Wastage Alerts',
       ],
     },
     {
-      id: '12_months',
+      id: '1_year',
       duration: '12 Months',
-      sub: 'Annual Business License',
-      price: 9999,
-      originalPrice: 11999,
-      offerPrice: 9999,
-      ratePerMonth: '₹833 / mo',
+      sub: '365 Days Access · Best Annual Value',
+      price: 4999,
+      originalPrice: 9999,
+      savings: 5000,
+      isOffer: true,
+      perDay: '₹13.70 / day',
       isBestValue: true,
       features: [
         'Everything in 6 Months Plan',
-        '1 Year Continuous Cloud Backup',
+        'Full Year Continuous Cloud Backup',
         'Dedicated Onboarding Account Manager',
-        'VIP Thermal Hardware & Bluetooth Support',
+        '58mm & 80mm Thermal Printer Support',
         'Zero Transaction Limits or Restraints',
       ],
     },
   ];
+
+  const regularPlans: LandingPricingPlan[] = [
+    {
+      id: '3_months',
+      duration: '3 Months',
+      sub: '90 Days Access · Quarterly License',
+      price: 2999,
+      isOffer: false,
+      perDay: '₹33.32 / day',
+      ratePerMonth: '₹999 / mo',
+      features: [
+        'Unlimited Cloud Billing & KOT',
+        'Android, iOS & Web App Sync',
+        'Daily Register & Closing Reports',
+        'WhatsApp Invoice Sharing',
+        'Live Khata & Customer Ledger',
+      ],
+    },
+    {
+      id: '6_months',
+      duration: '6 Months',
+      sub: '180 Days Access · Semi-Annual License',
+      price: 5499,
+      isOffer: false,
+      perDay: '₹30.55 / day',
+      ratePerMonth: '₹916 / mo',
+      features: [
+        'Everything in 3 Months Plan',
+        'Multi-Cashier & Staff Permissions',
+        'Custom Thermal Receipt Templates',
+        'Priority Phone & WhatsApp Support',
+        'Instant Low-Stock & Wastage Alerts',
+      ],
+    },
+    {
+      id: '1_year',
+      duration: '12 Months',
+      sub: '365 Days Access · Annual License',
+      price: 9999,
+      isOffer: false,
+      perDay: '₹27.39 / day',
+      ratePerMonth: '₹833 / mo',
+      isBestValue: true,
+      features: [
+        'Everything in 6 Months Plan',
+        'Full Year Continuous Cloud Backup',
+        'Dedicated Onboarding Account Manager',
+        '58mm & 80mm Thermal Printer Support',
+        'Zero Transaction Limits or Restraints',
+      ],
+    },
+  ];
+
+  const activePricingPlans = pricingTab === 'offer' ? newUserOfferPlans : regularPlans;
 
   const demoItems = [
     { name: 'Super Tea Cut', price: 10, image: '/items/tea_cut.jpg' },
@@ -935,25 +997,42 @@ export const LandingPage: React.FC = () => {
         .paper .r { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px dashed rgba(27,18,11,.25); }
         .paper .t { display: flex; justify-content: space-between; font: 800 1.6rem "Bricolage Grotesque", sans-serif; margin-top: 14px; }
 
-        /* Pricing Grid & Cards */
-        .pricing-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-top: 36px; align-items: stretch; }
-        .p-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 32px 24px 24px; display: flex; flex-direction: column; position: relative; transition: transform .2s, box-shadow .2s, border-color .2s; }
+        /* Pricing Sliders, Offer Banner, Grid & Cards */
+        .pricing-slider-wrap { display: flex; justify-content: center; margin-top: 26px; }
+        .pricing-slider { display: inline-flex; width: 100%; max-width: 420px; background: var(--card); border: 1px solid var(--line); border-radius: 99px; padding: 4px; box-shadow: 0 6px 20px -10px rgba(28,25,23,.12); gap: 4px; }
+        .pricing-slider-btn { flex: 1; border: 0; border-radius: 99px; padding: 10px 16px; font: 600 13.5px var(--font-body); color: var(--mute); background: transparent; cursor: pointer; transition: .2s ease; white-space: nowrap; }
+        .pricing-slider-btn:hover { color: var(--ink); }
+        .pricing-slider-btn.active { background: var(--o); color: #fff; font-weight: 700; box-shadow: 0 4px 12px -2px rgba(255,95,0,.38); }
+        .new-user-banner { max-width: 720px; margin: 18px auto 0; background: #FFF0E6; border: 1px solid #FED7AA; border-radius: 16px; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+        .new-user-banner-left { display: flex; flex-direction: column; gap: 2px; }
+        .new-user-kicker { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: #D94F00; }
+        .new-user-headline { font: 800 20px/1.2 var(--font-head); color: var(--o); letter-spacing: -.02em; }
+        .new-user-sub { font-size: 13px; color: var(--ink); }
+        .new-user-pill { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid #FED7AA; color: #D94F00; font-size: 12px; font-weight: 700; padding: 6px 12px; border-radius: 99px; white-space: nowrap; }
+        .pricing-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; margin-top: 24px; align-items: stretch; }
+        .p-card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 24px 20px 20px; display: flex; flex-direction: column; position: relative; transition: transform .2s, box-shadow .2s, border-color .2s; }
         .p-card:hover { transform: translateY(-3px); box-shadow: 0 16px 32px -12px rgba(28,25,23,.08); border-color: #ffd8c2; }
         .p-card.featured { border: 2px solid var(--o); box-shadow: 0 16px 36px -10px rgba(255,95,0,.15); background: linear-gradient(180deg, #fffaf6 0%, #ffffff 45%); }
-        .p-badge { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); background: var(--o); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; padding: 3px 12px; border-radius: 99px; box-shadow: 0 2px 8px rgba(255,95,0,.25); white-space: nowrap; }
-        .p-dur { font: 700 24px var(--font-head); color: var(--ink); margin-bottom: 4px; letter-spacing: -.02em; }
-        .p-sub { color: var(--mute); font-size: 13px; margin-bottom: 22px; }
-        .p-price-wrap { margin-bottom: 24px; padding-bottom: 22px; border-bottom: 1px dashed var(--line); }
-        .p-orig { font-size: 14px; color: var(--mute); text-decoration: line-through; margin-bottom: 4px; font-weight: 500; }
-        .p-val { font: 700 42px/1 var(--font-head); color: var(--ink); letter-spacing: -.03em; }
-        .p-val span { font-size: 14px; font-weight: 500; color: var(--mute); letter-spacing: 0; }
-        .p-tax { font-size: 12px; font-weight: 600; color: #b45309; background: #fffbeb; padding: 3px 8px; border-radius: 6px; display: inline-block; margin-top: 8px; }
-        .p-feats { list-style: none; padding: 0; margin: 0 0 30px 0; display: grid; gap: 12px; flex: 1; }
-        .p-feats li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; color: #44403c; }
-        .p-feats li svg { width: 17px; height: 17px; color: var(--o); flex-shrink: 0; }
-        .p-cta { display: flex; align-items: center; justify-content: center; width: 100%; padding: 14px 20px; border-radius: 99px; font-weight: 600; font-size: 14px; background: #f5ede6; color: var(--ink); border: 0; cursor: pointer; transition: .2s; }
+        .p-badge { position: absolute; top: -11px; left: 50%; transform: translateX(-50%); background: var(--o); color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; padding: 3px 12px; border-radius: 99px; box-shadow: 0 2px 8px rgba(255,95,0,.25); white-space: nowrap; }
+        .p-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 14px; }
+        .p-dur { font: 700 21px var(--font-head); color: var(--ink); margin-bottom: 2px; letter-spacing: -.02em; }
+        .p-sub { color: var(--mute); font-size: 12.5px; }
+        .p-per-day { text-align: right; flex-shrink: 0; }
+        .p-per-day b { display: block; font: 800 18px/1.1 var(--font-head); color: var(--o); }
+        .p-per-day span { font-size: 11px; color: var(--mute); font-weight: 500; }
+        .p-price-wrap { margin-bottom: 18px; padding-bottom: 16px; border-bottom: 1px dashed var(--line); }
+        .p-price-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }
+        .p-orig { font-size: 14px; color: var(--mute); text-decoration: line-through; font-weight: 600; }
+        .p-val { font: 800 34px/1 var(--font-head); color: var(--ink); letter-spacing: -.03em; }
+        .p-val span { font-size: 13px; font-weight: 500; color: var(--mute); letter-spacing: 0; }
+        .p-save-pill { font-size: 11.5px; font-weight: 700; color: #D94F00; background: #FFF0E6; border: 1px solid #FED7AA; padding: 2px 8px; border-radius: 6px; display: inline-block; }
+        .p-tax { font-size: 11.5px; font-weight: 600; color: #b45309; background: #fffbeb; padding: 3px 8px; border-radius: 6px; display: inline-block; margin-top: 8px; }
+        .p-feats { list-style: none; padding: 0; margin: 0 0 20px 0; display: grid; gap: 9px; flex: 1; }
+        .p-feats li { display: flex; align-items: center; gap: 9px; font-size: 13px; color: #44403c; }
+        .p-feats li svg { width: 16px; height: 16px; color: var(--o); flex-shrink: 0; }
+        .p-cta { display: flex; align-items: center; justify-content: center; width: 100%; padding: 12px 18px; border-radius: 12px; font-weight: 700; font-size: 14px; background: #f3f0eb; color: var(--ink); border: 0; cursor: pointer; transition: .2s; }
         .p-cta:hover { background: var(--sand); }
-        .p-card.featured .p-cta { background: var(--o); color: #fff; box-shadow: 0 8px 20px -6px rgba(255,95,0,.55); }
+        .p-card.featured .p-cta { background: var(--o); color: #fff; box-shadow: 0 8px 20px -6px rgba(255,95,0,.5); }
         .p-card.featured .p-cta:hover { background: #e55500; transform: translateY(-1px); }
 
         /* Checkout Modal */
@@ -1838,32 +1917,82 @@ export const LandingPage: React.FC = () => {
             No hidden setup fees or surprise charges. Pick the duration that fits your business scale. All prices shown below exclude GST.
           </p>
 
-          <div className="pricing-grid">
-            {pricingPlans.map((plan) => (
-              <div
-                key={plan.id}
-                className={`p-card ${plan.isPopular ? 'featured' : ''}`}
+          <div className="pricing-slider-wrap">
+            <div className="pricing-slider" role="tablist" aria-label="Pricing Plan Tiers">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pricingTab === 'offer'}
+                className={`pricing-slider-btn ${pricingTab === 'offer' ? 'active' : ''}`}
+                onClick={() => setPricingTab('offer')}
               >
-                {plan.isPopular && <div className="p-badge">MOST POPULAR · SAVE ₹500</div>}
-                {plan.isBestValue && <div className="p-badge" style={{ background: '#1c1917' }}>BEST VALUE · SAVE ₹2,000</div>}
+                New User Offer
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={pricingTab === 'regular'}
+                className={`pricing-slider-btn ${pricingTab === 'regular' ? 'active' : ''}`}
+                onClick={() => setPricingTab('regular')}
+              >
+                Regular Users
+              </button>
+            </div>
+          </div>
 
-                <div className="p-dur">{plan.duration}</div>
-                <div className="p-sub">{plan.sub}</div>
+          {pricingTab === 'offer' && (
+            <div className="new-user-banner">
+              <div className="new-user-banner-left">
+                <span className="new-user-kicker">NEW USER OFFER</span>
+                <div className="new-user-headline">Save up to 50%</div>
+                <div className="new-user-sub">Available only within 30 days of shop registration.</div>
+              </div>
+              <div className="new-user-pill">First 30 Days Welcome Offer</div>
+            </div>
+          )}
+
+          <div className="pricing-grid">
+            {activePricingPlans.map((plan) => (
+              <div
+                key={`${pricingTab}-${plan.id}`}
+                className={`p-card ${plan.isBestValue ? 'featured' : ''}`}
+              >
+                {plan.isBestValue && (
+                  <div className="p-badge">BEST VALUE · LOWEST DAILY COST</div>
+                )}
+
+                <div className="p-head-row">
+                  <div>
+                    <div className="p-dur">{plan.duration}</div>
+                    <div className="p-sub">{plan.sub}</div>
+                  </div>
+                  <div className="p-per-day">
+                    <b>{plan.perDay.replace(' / day', '')}</b>
+                    <span>per day</span>
+                  </div>
+                </div>
 
                 <div className="p-price-wrap">
-                  {plan.originalPrice && (
-                    <div className="p-orig">₹{plan.originalPrice.toLocaleString('en-IN')}</div>
-                  )}
-                  <div className="p-val">
-                    ₹{plan.price.toLocaleString('en-IN')}
-                    <span> / {plan.duration.toLowerCase()}</span>
+                  <div className="p-price-row">
+                    {plan.isOffer && plan.originalPrice && (
+                      <div className="p-orig">₹{plan.originalPrice.toLocaleString('en-IN')}</div>
+                    )}
+                    <div className="p-val">
+                      ₹{plan.price.toLocaleString('en-IN')}
+                      <span> / {plan.duration.toLowerCase()}</span>
+                    </div>
+                    {plan.isOffer && plan.savings && (
+                      <span className="p-save-pill">Save ₹{plan.savings.toLocaleString('en-IN')}</span>
+                    )}
                   </div>
                   <div>
-                    <span className="p-tax">Excl. GST (18% tax added at checkout)</span>
+                    <span className="p-tax">Excl. 18% GST (CGST 9% + SGST 9% at checkout)</span>
                   </div>
-                  <div style={{ marginTop: '8px', fontSize: '13px', color: 'var(--mute)' }}>
-                    {plan.ratePerMonth}
-                  </div>
+                  {!plan.isOffer && plan.ratePerMonth && (
+                    <div style={{ marginTop: '6px', fontSize: '12.5px', color: 'var(--mute)' }}>
+                      {plan.ratePerMonth}
+                    </div>
+                  )}
                 </div>
 
                 <ul className="p-feats">
@@ -1881,7 +2010,9 @@ export const LandingPage: React.FC = () => {
                   className="p-cta"
                   onClick={() => setSelectedPlanModal(plan)}
                 >
-                  Select {plan.duration} Plan →
+                  {plan.isOffer
+                    ? `Claim ${plan.duration} Offer →`
+                    : `Get ${plan.duration} Access →`}
                 </button>
               </div>
             ))}
@@ -2162,53 +2293,71 @@ export const LandingPage: React.FC = () => {
             </div>
 
             {/* Receipt Summary Slip */}
-            <div className="checkout-slip">
-              <div className="row">
-                <span>Plan ({selectedPlanModal.duration})</span>
-                <b>₹{selectedPlanModal.price.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
-              </div>
+            {(() => {
+              const basePrice = selectedPlanModal.price;
+              const cgstAmount = Number((basePrice * 0.09).toFixed(2));
+              const sgstAmount = Number((basePrice * 0.09).toFixed(2));
+              const totalTax = Number((cgstAmount + sgstAmount).toFixed(2));
+              const totalPayable = Number((basePrice + totalTax).toFixed(2));
+              return (
+                <>
+                  <div className="checkout-slip">
+                    <div className="row">
+                      <span>Plan ({selectedPlanModal.duration})</span>
+                      <b>₹{basePrice.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
+                    </div>
 
-              <div className="row tax">
-                <span>CGST (9%)</span>
-                <b>+ ₹{(selectedPlanModal.price * 0.09).toFixed(2)}</b>
-              </div>
+                    {selectedPlanModal.isOffer && selectedPlanModal.originalPrice && selectedPlanModal.savings && (
+                      <div className="row" style={{ color: '#059669' }}>
+                        <span>50% Offer (Regular ₹{selectedPlanModal.originalPrice.toLocaleString('en-IN')})</span>
+                        <b style={{ color: '#059669' }}>-₹{selectedPlanModal.savings.toLocaleString('en-IN')} Saved</b>
+                      </div>
+                    )}
 
-              <div className="row tax">
-                <span>SGST (9%)</span>
-                <b>+ ₹{(selectedPlanModal.price * 0.09).toFixed(2)}</b>
-              </div>
+                    <div className="row tax">
+                      <span>CGST (9%)</span>
+                      <b>+ ₹{cgstAmount.toFixed(2)}</b>
+                    </div>
 
-              <div className="row" style={{ fontSize: '12.5px', color: '#78716c' }}>
-                <span>Total Tax (18%)</span>
-                <span>₹{(selectedPlanModal.price * 0.18).toFixed(2)}</span>
-              </div>
+                    <div className="row tax">
+                      <span>SGST (9%)</span>
+                      <b>+ ₹{sgstAmount.toFixed(2)}</b>
+                    </div>
 
-              <div className="row total">
-                <div>
-                  <span style={{ display: 'block', fontWeight: 700, color: 'var(--ink)' }}>Final Total Amount</span>
-                  <small style={{ fontSize: '11.5px', color: 'var(--mute)' }}>Incl. 18% GST</small>
-                </div>
-                <b>₹{(selectedPlanModal.price * 1.18).toFixed(2)}</b>
-              </div>
-            </div>
+                    <div className="row" style={{ fontSize: '12.5px', color: '#78716c' }}>
+                      <span>Total Tax (18%)</span>
+                      <span>₹{totalTax.toFixed(2)}</span>
+                    </div>
 
-            {/* Call to action */}
-            <button
-              className="p-cta"
-              style={{
-                background: 'var(--o)',
-                color: '#fff',
-                fontSize: '15px',
-                padding: '15px 20px',
-                boxShadow: '0 10px 24px -6px rgba(255, 95, 0, 0.5)',
-                marginBottom: '12px',
-              }}
-              onClick={() => {
-                navigate('/login?plan=' + selectedPlanModal.id);
-              }}
-            >
-              Proceed to Sign In & Pay · ₹{(selectedPlanModal.price * 1.18).toFixed(2)}
-            </button>
+                    <div className="row total">
+                      <div>
+                        <span style={{ display: 'block', fontWeight: 700, color: 'var(--ink)' }}>Final Total Amount</span>
+                        <small style={{ fontSize: '11.5px', color: 'var(--mute)' }}>Incl. 18% GST</small>
+                      </div>
+                      <b>₹{totalPayable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b>
+                    </div>
+                  </div>
+
+                  {/* Call to action */}
+                  <button
+                    className="p-cta"
+                    style={{
+                      background: 'var(--o)',
+                      color: '#fff',
+                      fontSize: '15px',
+                      padding: '15px 20px',
+                      boxShadow: '0 10px 24px -6px rgba(255, 95, 0, 0.5)',
+                      marginBottom: '12px',
+                    }}
+                    onClick={() => {
+                      navigate('/login?plan=' + selectedPlanModal.id);
+                    }}
+                  >
+                    Proceed to Sign In &amp; Pay · ₹{totalPayable.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </button>
+                </>
+              );
+            })()}
 
             <div style={{ textAlign: 'center', fontSize: '11.5px', color: 'var(--mute)' }}>
               🔒 256-bit Encrypted Checkout · Instant Cloud Counter Activation · GST ITC Invoice Included

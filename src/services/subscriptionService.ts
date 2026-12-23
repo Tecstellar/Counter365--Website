@@ -21,16 +21,14 @@ export const PRO_PLANS: Array<{
     id: '6_months',
     name: '6 Months Pro',
     durationLabel: '180 Days Access',
-    originalPrice: 5999,
     price: 5499,
-    popular: true,
   },
   {
     id: '1_year',
     name: '12 Months Pro',
     durationLabel: '365 Days Access',
-    originalPrice: 11999,
     price: 9999,
+    popular: true,
     bestValue: true,
   },
 ];
