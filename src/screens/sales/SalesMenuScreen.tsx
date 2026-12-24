@@ -270,7 +270,13 @@ export const SalesMenuScreen: React.FC<SalesMenuScreenProps> = ({
           </button>
           {cart.length > 0 && (
             <button
-              onClick={clearCart}
+              onClick={() => {
+                const count = cart.reduce((sum, item) => sum + item.quantity, 0);
+                const label = count === 1 ? '1 item' : `${count} items`;
+                if (window.confirm(`Clear ${label}?`)) {
+                  clearCart();
+                }
+              }}
               title="Clear Cart"
               className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 transition"
             >
