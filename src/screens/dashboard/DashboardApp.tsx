@@ -3821,7 +3821,7 @@ Generated via Counter365 POS Cloud`;
                             } as any}
                           >
                             <a
-                              href={`/b/${b.id || (b.billNumber ? encodeURIComponent(b.billNumber) : '')}`}
+                              href={`/b/${b.id || (b.billNumber ? encodeURIComponent(b.billNumber) : '')}${b.receiptToken ? `?t=${encodeURIComponent(b.receiptToken)}` : ''}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               title="Click to view WhatsApp PDF receipt"
@@ -7214,7 +7214,7 @@ Generated via Counter365 POS Cloud`;
             {/* View PDF Receipt Link */}
             <div style={{ marginBottom: '14px' }}>
               <a
-                href={`/b/${savedBillSuccess.id || (savedBillSuccess.billNumber ? encodeURIComponent(savedBillSuccess.billNumber) : '')}`}
+                href={`/b/${savedBillSuccess.id || (savedBillSuccess.billNumber ? encodeURIComponent(savedBillSuccess.billNumber) : '')}${savedBillSuccess.receiptToken ? `?t=${encodeURIComponent(savedBillSuccess.receiptToken)}` : ''}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn sm"

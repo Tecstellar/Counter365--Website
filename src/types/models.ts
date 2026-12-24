@@ -158,6 +158,8 @@ export interface Bill {
   deletedByRole?: UserRole | string | null;
   deletedById?: string | null;
   cancellationReason?: string | null;
+  receiptPath?: string | null;
+  receiptToken?: string | null;
 }
 
 export interface BillPaymentCollection {

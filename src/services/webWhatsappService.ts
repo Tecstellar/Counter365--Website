@@ -15,7 +15,8 @@ export const webWhatsappService = {
       typeof window !== 'undefined' && window.location.origin
         ? window.location.origin
         : 'https://counter365.tecstellar.com';
-    const pdfUrl = `${origin}/b/${rawBillId}`;
+    const tokenSuffix = bill.receiptToken ? `?t=${encodeURIComponent(bill.receiptToken)}` : '';
+    const pdfUrl = `${origin}/b/${rawBillId}${tokenSuffix}`;
 
     const cleanUpi = shopUpiId?.trim();
     const hasValidUpi = !!(cleanUpi && cleanUpi.includes('@') && !cleanUpi.toLowerCase().includes('example'));

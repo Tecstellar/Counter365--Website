@@ -188,6 +188,8 @@ export const billingService = {
             gpayAmount: b.gpay_amount ? Number(b.gpay_amount) : undefined,
             paymentMode: b.payment_mode || 'Cash',
             clientOperationId: b.client_operation_id,
+            receiptPath: b.receipt_path || null,
+            receiptToken: b.receipt_token || null,
             items: itemsMap[b.id] || [],
             createdAt: b.created_at,
             completedAt: b.completed_at || b.created_at,
@@ -229,16 +231,18 @@ export const billingService = {
    * Authoritative public bill & shop resolver for WhatsApp shared links (/b/:billId).
    * Dynamically reflects updates/edits immediately.
    */
-  async getPublicBill(billIdentifier: string): Promise<{
+  async getPublicBill(billIdentifier: string, receiptToken?: string | null): Promise<{
     bill: Bill;
     shop: Shop | null;
   } | null> {
     if (!billIdentifier) return null;
     const cleanId = billIdentifier.trim();
+    const cleanToken = (receiptToken || '').trim();
 
     try {
       const { data: rpcData, error: rpcError } = await (supabase.rpc as any)('get_public_receipt', {
         p_bill_id: cleanId,
+        p_token: cleanToken || null,
       });
 
       if (!rpcError && rpcData && rpcData.bill) {
