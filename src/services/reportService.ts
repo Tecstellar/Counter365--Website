@@ -74,8 +74,23 @@ export const reportService = {
     const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
 
-    const monthBills = bills.filter(b => b.status !== 'cancelled' && b.createdAt.startsWith(monthPrefix));
-    const monthExpenses = expenses.filter(e => e.expenseDate.startsWith(monthPrefix));
+    const isInTargetMonth = (dateValue: string | undefined | null): boolean => {
+      if (!dateValue) return false;
+      const trimmed = String(dateValue).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed.startsWith(monthPrefix);
+      const d = new Date(trimmed);
+      if (isNaN(d.getTime())) return false;
+      return d.getFullYear() === year && d.getMonth() === month;
+    };
+
+    const monthBills = bills.filter(b => {
+      if (b.isDeleted || b.status === 'deleted' || b.isCancelled || b.status === 'cancelled') return false;
+      const createdInMonth = isInTargetMonth(b.createdAt);
+      const settledInMonth = isInTargetMonth(b.settledAt);
+      const collectionsInMonth = b.collections && b.collections.some(c => isInTargetMonth(c.paidAt));
+      return createdInMonth || settledInMonth || collectionsInMonth;
+    });
+    const monthExpenses = expenses.filter(e => isInTargetMonth(e.expenseDate));
 
     let totalSales = 0;
     let cashSales = 0;
@@ -83,17 +98,50 @@ export const reportService = {
     let pendingSales = 0;
 
     monthBills.forEach(b => {
-      totalSales += b.totalAmount;
-      if (b.paymentMode === 'Cash') cashSales += b.paidAmount;
-      else if (b.paymentMode === 'GPay') gpaySales += b.paidAmount;
-      else if (b.paymentMode === 'Cash + GPay') {
-        cashSales += b.cashAmount || 0;
-        gpaySales += b.gpayAmount || 0;
-      } else if (b.paymentMode === 'Pending') pendingSales += b.pendingAmount;
-      else if (b.paymentMode === 'Partial Pay') {
-        cashSales += b.paidAmount;
-        pendingSales += b.pendingAmount;
-      } else cashSales += b.paidAmount;
+      const createdInMonth = isInTargetMonth(b.createdAt);
+
+      if (b.collections && b.collections.length > 0) {
+        b.collections.forEach(c => {
+          if (isInTargetMonth(c.paidAt)) {
+            totalSales += c.amount;
+            if (c.paymentMode === 'GPay' || (c.paymentMode as string) === 'UPI') {
+              gpaySales += c.amount;
+            } else if (c.paymentMode === 'Cash + GPay' && (b.cashAmount !== undefined || b.gpayAmount !== undefined)) {
+              const splitTotal = (b.cashAmount || 0) + (b.gpayAmount || 0);
+              if (splitTotal > 0) {
+                const cashRatio = (b.cashAmount || 0) / splitTotal;
+                const cashPart = Math.round(c.amount * cashRatio * 100) / 100;
+                cashSales += cashPart;
+                gpaySales += Math.round((c.amount - cashPart) * 100) / 100;
+              } else {
+                cashSales += c.amount;
+              }
+            } else {
+              cashSales += c.amount;
+            }
+          }
+        });
+        if (createdInMonth && (b.pendingAmount || 0) > 0) {
+          pendingSales += b.pendingAmount || 0;
+        }
+      } else {
+        const paid = b.paidAmount !== undefined ? b.paidAmount : (b.paymentMode === 'Pending' ? 0 : b.totalAmount);
+        totalSales += paid;
+        if (b.paymentMode === 'Cash') cashSales += paid;
+        else if (b.paymentMode === 'GPay' || (b.paymentMode as string) === 'UPI') gpaySales += paid;
+        else if (b.paymentMode === 'Cash + GPay') {
+          cashSales += b.cashAmount || 0;
+          gpaySales += b.gpayAmount || 0;
+        } else if (b.paymentMode === 'Pending') {
+          cashSales += b.paidAmount || 0;
+          pendingSales += b.pendingAmount !== undefined ? b.pendingAmount : b.totalAmount;
+        } else if (b.paymentMode === 'Partial Pay') {
+          cashSales += b.paidAmount || 0;
+          pendingSales += b.pendingAmount || 0;
+        } else {
+          cashSales += paid;
+        }
+      }
     });
 
     const totalExpenses = monthExpenses.reduce((sum, e) => sum + e.amount, 0);
@@ -128,9 +176,20 @@ export const reportService = {
     const days = Array.from({ length: daysInMonth }, (_, i) => {
       const dayNumber = i + 1;
       const dayDateStr = `${monthPrefix}-${String(dayNumber).padStart(2, '0')}`;
-      const dayBills = monthBills.filter(b => b.createdAt.startsWith(dayDateStr));
-      const dayExpenses = monthExpenses.filter(e => e.expenseDate.startsWith(dayDateStr));
-      const daySales = dayBills.reduce((s, b) => s + b.totalAmount, 0);
+      const dayBills = monthBills.filter(b =>
+        isSameLocalCalendarDay(b.createdAt, dayDateStr) ||
+        isSameLocalCalendarDay(b.settledAt, dayDateStr) ||
+        (b.collections && b.collections.some(c => isSameLocalCalendarDay(c.paidAt, dayDateStr)))
+      );
+      const dayExpenses = monthExpenses.filter(e => isSameLocalCalendarDay(e.expenseDate, dayDateStr));
+      const daySales = dayBills.reduce((s, b) => {
+        if (b.collections && b.collections.length > 0) {
+          const colSum = b.collections.reduce((cs, c) =>
+            isSameLocalCalendarDay(c.paidAt, dayDateStr) ? cs + c.amount : cs, 0);
+          return s + colSum;
+        }
+        return s + (b.paidAmount !== undefined ? b.paidAmount : (b.paymentMode === 'Pending' ? 0 : b.totalAmount));
+      }, 0);
       const dayExp = dayExpenses.reduce((s, e) => s + e.amount, 0);
 
       const d = new Date(year, month, dayNumber);
@@ -141,7 +200,7 @@ export const reportService = {
         dateFormatted: dayDateStr,
         dayOfWeek,
         isWeekend: d.getDay() === 0 || d.getDay() === 6,
-        isToday: dayDateStr === new Date().toISOString().split('T')[0],
+        isToday: dayDateStr === toLocalDateStr(new Date()),
         sales: daySales,
         expenses: dayExp,
         profit: daySales - dayExp,
