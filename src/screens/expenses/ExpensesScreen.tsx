@@ -27,13 +27,18 @@ export const ExpensesScreen: React.FC = () => {
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState(EXPENSE_CATEGORIES[0]);
   const [paymentMode, setPaymentMode] = useState('Cash');
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const loadData = async () => {
     if (!shop?.id) return;
     setIsLoading(true);
-    const data = await expenseService.getExpenses(shop.id);
-    setExpenses(data);
-    setIsLoading(false);
+    try {
+      const data = await expenseService.getExpenses(shop.id);
+      setExpenses(data);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -44,33 +49,52 @@ export const ExpensesScreen: React.FC = () => {
 
   const handleAddExpense = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!shop?.id || !description.trim() || !amount) return;
+    if (isSaving) return;
+    if (!shop?.id || !description.trim() || !amount) {
+      setSaveError('Please enter an expense description and amount.');
+      return;
+    }
 
     const amt = Number(amount);
-    if (isNaN(amt) || amt <= 0) return;
+    if (isNaN(amt) || amt <= 0) {
+      setSaveError('Please enter a valid positive amount.');
+      return;
+    }
 
-    await expenseService.addExpense(shop.id, {
-      description,
-      amount: amt,
-      category,
-      paymentMode,
-      creator: {
-        name: profile?.fullName || 'Owner',
-        role: currentRole,
-      },
-    });
+    setSaveError(null);
+    setIsSaving(true);
+    try {
+      await expenseService.addExpense(shop.id, {
+        description: description.trim(),
+        amount: amt,
+        category,
+        paymentMode,
+        creator: {
+          name: profile?.fullName || 'Owner',
+          role: currentRole,
+        },
+      });
 
-    setDescription('');
-    setAmount('');
-    setIsModalOpen(false);
-    await loadData();
+      setDescription('');
+      setAmount('');
+      setIsModalOpen(false);
+      await loadData();
+    } catch (err: any) {
+      setSaveError(err?.message || 'Failed to save expense.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const handleDelete = async (id: string) => {
     if (!shop?.id) return;
     if (confirm('Delete this expense record?')) {
-      await expenseService.deleteExpense(id, shop.id);
-      await loadData();
+      try {
+        await expenseService.deleteExpense(id, shop.id);
+        await loadData();
+      } catch (err: any) {
+        alert(err?.message || 'Failed to delete expense.');
+      }
     }
   };
 
@@ -256,19 +280,25 @@ export const ExpensesScreen: React.FC = () => {
                 </div>
               </div>
 
+              {saveError && (
+                <p className="text-xs font-semibold text-red-600">{saveError}</p>
+              )}
+
               <div className="flex gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="flex-1 py-2.5 rounded-xl border border-[#EBE7E1] text-xs font-bold text-[#76716B]"
+                  disabled={isSaving}
+                  className="flex-1 py-2.5 rounded-xl border border-[#EBE7E1] text-xs font-bold text-[#76716B] disabled:opacity-50"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 py-2.5 rounded-xl bg-[#111111] text-white text-xs font-bold shadow-md"
+                  disabled={isSaving}
+                  className="flex-1 py-2.5 rounded-xl bg-[#111111] text-white text-xs font-bold shadow-md disabled:opacity-50"
                 >
-                  Record Expense
+                  {isSaving ? 'Saving...' : 'Record Expense'}
                 </button>
               </div>
             </form>
