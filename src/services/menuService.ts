@@ -370,7 +370,7 @@ export const menuService = {
     await storage.setObject(key, items);
 
     try {
-      await (supabase.from('menu_items') as any).upsert({
+      const { error } = await (supabase.from('menu_items') as any).upsert({
         id: item.id,
         shop_id: item.shopId,
         category_id: item.categoryId,
@@ -384,8 +384,12 @@ export const menuService = {
         cost_price: item.costPrice || null,
         sort_order: item.sortOrder,
       });
-    } catch (err) {
+      if (error) {
+        throw new Error(error.message || 'Failed to save menu item on server');
+      }
+    } catch (err: any) {
       console.warn('saveMenuItem remote error:', err);
+      throw err instanceof Error ? err : new Error(err?.message || 'Failed to save menu item on server');
     }
 
     return item;
@@ -398,9 +402,16 @@ export const menuService = {
     await storage.setObject(key, updated);
 
     try {
-      await (supabase.from('menu_items') as any).delete().eq('id', itemId);
-    } catch (err) {
+      const { error } = await (supabase.from('menu_items') as any)
+        .delete()
+        .eq('id', itemId)
+        .eq('shop_id', shopId);
+      if (error) {
+        throw new Error(error.message || 'Failed to delete menu item on server');
+      }
+    } catch (err: any) {
       console.warn('deleteMenuItem remote error:', err);
+      throw err instanceof Error ? err : new Error(err?.message || 'Failed to delete menu item on server');
     }
   },
 
@@ -414,11 +425,16 @@ export const menuService = {
     }
 
     try {
-      await (supabase.from('menu_items') as any)
+      const { error } = await (supabase.from('menu_items') as any)
         .update({ is_available: isAvailable })
-        .eq('id', itemId);
-    } catch (err) {
+        .eq('id', itemId)
+        .eq('shop_id', shopId);
+      if (error) {
+        throw new Error(error.message || 'Failed to update availability on server');
+      }
+    } catch (err: any) {
       console.warn('toggleAvailability remote error:', err);
+      throw err instanceof Error ? err : new Error(err?.message || 'Failed to update availability on server');
     }
   },
 
