@@ -433,6 +433,9 @@ export const billingService = {
     const totalCreatedCount = await this.getTotalBillsCreated(params.shopId);
     const { statusInfo } = await subscriptionService.getShopSubscription(params.shopId, null, totalCreatedCount);
 
+    if (statusInfo.isPaidExpired && !statusInfo.isPaidActive) {
+      throw new Error('Your Counter365 Pro plan has expired. Please renew to continue billing.');
+    }
     if (statusInfo.billLimitReached && !statusInfo.isPaidActive) {
       throw new Error('Free tier limit of 100 bills reached. Please upgrade to Pro to continue billing.');
     }

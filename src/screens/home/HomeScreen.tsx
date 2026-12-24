@@ -89,16 +89,20 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       </div>
 
       {/* Subscription Limit Warning if close or expired */}
-      {subscriptionStatus && subscriptionStatus.billLimitReached && !subscriptionStatus.isPaidActive && (
+      {subscriptionStatus && subscriptionStatus.requiresSubscription && !subscriptionStatus.isPaidActive && (
         <div className="p-4 rounded-2xl bg-red-50 border border-red-200 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
             <div>
               <p className="text-xs font-bold text-red-800">
-                Free Tier Bill Limit Reached (100 Bills)
+                {subscriptionStatus.isPaidExpired
+                  ? 'Counter 365 Pro Plan Expired'
+                  : 'Free Tier Bill Limit Reached (100 Bills)'}
               </p>
               <p className="text-[11px] text-red-600">
-                Upgrade to Counter 365 Pro to unlock unlimited billing, multi-staff roles and reports.
+                {subscriptionStatus.isPaidExpired
+                  ? 'Renew your Pro plan to continue creating new bills. Old bills, dues and reports remain available.'
+                  : 'Upgrade to Counter 365 Pro to unlock unlimited billing, multi-staff roles and reports.'}
               </p>
             </div>
           </div>

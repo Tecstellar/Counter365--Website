@@ -85,16 +85,22 @@ export const subscriptionService = {
     const billsLimit = 100;
     const billsRemaining = Math.max(0, billsLimit - totalBillsCount);
     const billLimitReached = totalBillsCount >= billsLimit && !isPaidActive;
+    const isPaidExpired = Boolean(
+      !isPaidActive &&
+      sub &&
+      sub.plan !== 'free' &&
+      (sub.status === 'expired' || (!!sub.subscriptionEndAt && new Date(sub.subscriptionEndAt).getTime() <= Date.now()))
+    );
 
     const progressPercent = Math.min(100, Math.round((totalBillsCount / billsLimit) * 100));
 
     const statusInfo: SubscriptionStatusInfo = {
-      isTrialActive: !isPaidActive && !billLimitReached,
-      isTrialExpired: billLimitReached,
+      isTrialActive: !isPaidActive && !isPaidExpired && !billLimitReached,
+      isTrialExpired: !isPaidActive && (billLimitReached || isPaidExpired),
       isPaidActive,
-      isPaidExpired: !isPaidActive && !!sub?.subscriptionEndAt && new Date(sub.subscriptionEndAt).getTime() <= Date.now(),
-      hasAccess: isPaidActive || !billLimitReached,
-      requiresSubscription: billLimitReached,
+      isPaidExpired,
+      hasAccess: isPaidActive || (!isPaidExpired && !billLimitReached),
+      requiresSubscription: !isPaidActive && (billLimitReached || isPaidExpired),
       dayOfTrial: Math.min(100, totalBillsCount),
       daysRemaining: billsRemaining,
       progressPercent,
