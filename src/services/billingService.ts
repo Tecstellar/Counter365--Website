@@ -17,6 +17,11 @@ import { LOCAL_SHOP_KEY } from './authService';
 const BILLS_KEY_PREFIX = '@counterpro/bills_';
 const BILL_COUNT_KEY_PREFIX = '@counterpro/bill_count_';
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isValidUUID(val?: string | null): boolean {
+  return typeof val === 'string' && UUID_REGEX.test(val);
+}
+
 export const billingService = {
   getStorageKey(shopId: string): string {
     return `${BILLS_KEY_PREFIX}${shopId}`;
@@ -25,122 +30,163 @@ export const billingService = {
   async getTotalBillsCreated(shopId: string): Promise<number> {
     const key = `@counterpro/total_bills_created_${shopId}`;
     const local = await storage.getObject<number>(key, 0);
-    try {
-      const { data } = await (supabase.from('shops') as any)
-        .select('total_bills_created')
-        .eq('id', shopId)
-        .maybeSingle();
-      if (data && typeof data.total_bills_created === 'number') {
-        const val = Math.max(local, data.total_bills_created);
-        await storage.setObject(key, val);
+    if (isValidUUID(shopId)) {
+      try {
+        const [shopRes, headCountRes] = await Promise.all([
+          (supabase.from('shops') as any)
+            .select('total_bills_created')
+            .eq('id', shopId)
+            .maybeSingle(),
+          (supabase.from('bills') as any)
+            .select('id', { count: 'exact', head: true })
+            .eq('shop_id', shopId),
+        ]);
+        const shopTotal = Number(shopRes?.data?.total_bills_created || 0);
+        const exactCount = typeof headCountRes?.count === 'number' ? headCountRes.count : 0;
+        const remoteMax = Math.max(shopTotal, exactCount);
+        const val = Math.max(local, remoteMax);
+        if (val > local) {
+          await storage.setObject(key, val);
+        }
         return val;
-      }
-    } catch {}
+      } catch {}
+    }
     return local;
   },
 
   async getNextBillNumber(shopId: string, customPrefix?: string): Promise<string> {
-    const monthName = new Date().toLocaleDateString('en-US', { month: 'long', timeZone: 'Asia/Kolkata' });
+    const now = new Date();
+    const monthName = now.toLocaleDateString('en-US', { month: 'long', timeZone: 'Asia/Kolkata' });
     let prefix = customPrefix?.trim().toUpperCase();
+    let resetCycle: string = 'monthly';
 
-    // 1. If prefix not provided, fetch from shops table or local cache
-    if (!prefix) {
+    // 1. If prefix not provided, fetch from shops table
+    if (!prefix || isValidUUID(shopId)) {
       try {
         const { data: shopRow } = await (supabase.from('shops') as any)
-          .select('invoice_prefix, name')
+          .select('invoice_prefix, invoice_reset_cycle, name')
           .eq('id', shopId)
           .maybeSingle();
 
-        if (shopRow?.invoice_prefix) {
-          prefix = shopRow.invoice_prefix.trim().toUpperCase();
-        } else if (shopRow?.name) {
-          prefix = shopRow.name.trim().slice(0, 3).toUpperCase();
+        if (!prefix) {
+          if (shopRow?.invoice_prefix) {
+            prefix = shopRow.invoice_prefix.trim().toUpperCase();
+          } else if (shopRow?.name) {
+            prefix = shopRow.name.trim().slice(0, 3).toUpperCase();
+          }
+        }
+        if (shopRow?.invoice_reset_cycle) {
+          resetCycle = shopRow.invoice_reset_cycle;
         }
       } catch {}
     }
     if (!prefix) prefix = 'TTS';
 
-    const countKey = `${BILL_COUNT_KEY_PREFIX}${shopId}_${monthName.toLowerCase()}`;
-    let current = await storage.getObject<number>(countKey, 0);
-
-    // Try fetching max bill_number for this month from Supabase
-    try {
-      const { data } = await (supabase.from('bills') as any)
-        .select('bill_number')
-        .eq('shop_id', shopId)
-        .order('created_at', { ascending: false })
-        .limit(30);
-
-      if (data && data.length > 0) {
-        for (const row of data) {
-          const bNum = row.bill_number;
-          if (!bNum) continue;
-          // Match if this bill belongs to the current month e.g. TTS-November-001 or DTS-November-005
-          if (bNum.toLowerCase().includes(monthName.toLowerCase())) {
-            const match = bNum.match(/(\d+)$/);
-            if (match) {
-              const parsed = parseInt(match[1], 10);
-              if (!isNaN(parsed) && parsed > current) {
-                current = parsed;
-              }
-            }
-          }
+    // 2. Authoritative server sequence RPC (atomic, zero past-bill downloads)
+    if (isValidUUID(shopId)) {
+      try {
+        const { data: rpcData, error: rpcErr } = await (supabase.rpc as any)('next_shop_bill_number', {
+          p_shop_id: shopId,
+          p_prefix: prefix,
+          p_reset_cycle: resetCycle,
+          p_reference_at: now.toISOString(),
+        });
+        if (!rpcErr && rpcData?.success && rpcData?.bill_number) {
+          return String(rpcData.bill_number);
         }
-      }
-    } catch (err) {
-      console.warn('getNextBillNumber Supabase check notice:', err);
+      } catch {}
     }
 
+    const countKey = `${BILL_COUNT_KEY_PREFIX}${shopId}_${monthName.toLowerCase()}`;
+    const current = await storage.getObject<number>(countKey, 0);
     const next = current + 1;
     await storage.setObject(countKey, next);
     return `${prefix}-${monthName}-${next.toString().padStart(3, '0')}`;
   },
 
-  async getBills(shopId: string): Promise<Bill[]> {
+  async getBills(
+    shopId: string,
+    options?: { days?: number; fromDate?: string; toDate?: string; pageSize?: number; includeAllDates?: boolean }
+  ): Promise<Bill[]> {
     const key = this.getStorageKey(shopId);
     const local = await storage.getObject<Bill[]>(key, []);
+    if (!isValidUUID(shopId)) return local;
 
     try {
-      const { data: billRows, error } = await (supabase.from('bills') as any)
-        .select('*')
-        .eq('shop_id', shopId)
-        .order('created_at', { ascending: false })
-        .limit(300);
+      const pageSize = Math.max(50, Math.min(options?.pageSize || 200, 500));
+      const daysWindow = options?.days ?? 90;
+      const fromIso =
+        options?.includeAllDates
+          ? null
+          : options?.fromDate || new Date(Date.now() - daysWindow * 24 * 60 * 60 * 1000).toISOString();
+      const toIso = options?.toDate || null;
 
-      let allBillRows: any[] = (!error && billRows) ? [...billRows] : [];
+      const allBillRows: any[] = [];
+      let offset = 0;
+      const MAX_PAGES = 25;
 
-      // Guarantee all open pending bills across all dates are retrieved
-      try {
-        const { data: openPendingRows } = await (supabase.from('bills') as any)
+      for (let page = 0; page < MAX_PAGES; page++) {
+        let query = (supabase.from('bills') as any)
           .select('*')
           .eq('shop_id', shopId)
-          .or('pending_amount.gt.0,payment_mode.eq.Pending,payment_mode.eq.Partial Pay')
-          .neq('status', 'deleted');
+          .order('created_at', { ascending: false })
+          .range(offset, offset + pageSize - 1);
 
-        if (openPendingRows && openPendingRows.length > 0) {
+        if (fromIso) query = query.gte('created_at', fromIso);
+        if (toIso) query = query.lte('created_at', toIso);
+
+        const { data: batch, error } = await query;
+        if (error) throw error;
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        allBillRows.push(...batch);
+        if (batch.length < pageSize) break;
+        offset += pageSize;
+      }
+
+      // Guarantee all open pending bills across all dates are retrieved via .range() paging
+      if (fromIso) {
+        try {
           const existingIds = new Set(allBillRows.map((r: any) => r.id));
-          openPendingRows.forEach((pr: any) => {
-            if (!existingIds.has(pr.id)) {
-              allBillRows.push(pr);
-              existingIds.add(pr.id);
-            }
-          });
+          let pendOffset = 0;
+          for (let page = 0; page < 10; page++) {
+            const { data: openPendingRows, error: pendErr } = await (supabase.from('bills') as any)
+              .select('*')
+              .eq('shop_id', shopId)
+              .or('pending_amount.gt.0,payment_mode.eq.Pending,payment_mode.eq.Partial Pay')
+              .neq('status', 'deleted')
+              .order('created_at', { ascending: false })
+              .range(pendOffset, pendOffset + pageSize - 1);
+
+            if (pendErr || !Array.isArray(openPendingRows) || openPendingRows.length === 0) break;
+            openPendingRows.forEach((pr: any) => {
+              if (!existingIds.has(pr.id)) {
+                allBillRows.push(pr);
+                existingIds.add(pr.id);
+              }
+            });
+            if (openPendingRows.length < pageSize) break;
+            pendOffset += pageSize;
+          }
+        } catch (errPending) {
+          console.warn('Notice fetching older pending bills:', errPending);
         }
-      } catch (errPending) {
-        console.warn('Notice fetching older pending bills:', errPending);
       }
 
       if (allBillRows.length > 0) {
-        // Fetch items for recent bills
         const billIds = allBillRows.map((b: any) => b.id);
-        let itemsMap: Record<string, BillItemRecord[]> = {};
+        const itemsMap: Record<string, BillItemRecord[]> = {};
 
-        if (billIds.length > 0) {
-          const { data: itemRows } = await (supabase.from('bill_items') as any)
-            .select('*')
-            .in('bill_id', billIds);
+        for (let i = 0; i < billIds.length; i += 100) {
+          const chunkIds = billIds.slice(i, i + 100);
+          let itemOffset = 0;
+          for (let page = 0; page < 10; page++) {
+            const { data: itemRows, error: itemErr } = await (supabase.from('bill_items') as any)
+              .select('*')
+              .in('bill_id', chunkIds)
+              .order('id', { ascending: true })
+              .range(itemOffset, itemOffset + 999);
 
-          if (itemRows) {
+            if (itemErr || !Array.isArray(itemRows) || itemRows.length === 0) break;
             itemRows.forEach((it: any) => {
               if (!itemsMap[it.bill_id]) itemsMap[it.bill_id] = [];
               itemsMap[it.bill_id].push({
@@ -153,6 +199,8 @@ export const billingService = {
                 lineTotal: Number(it.line_total) || 0,
               });
             });
+            if (itemRows.length < 1000) break;
+            itemOffset += 1000;
           }
         }
 
