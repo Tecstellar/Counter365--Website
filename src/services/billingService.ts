@@ -237,60 +237,16 @@ export const billingService = {
     const cleanId = billIdentifier.trim();
 
     try {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
-      let billData: any = null;
+      const { data: rpcData, error: rpcError } = await (supabase.rpc as any)('get_public_receipt', {
+        p_bill_id: cleanId,
+      });
 
-      // 1. Try finding by UUID
-      if (isUuid) {
-        const { data, error } = await (supabase.from('bills') as any)
-          .select('*')
-          .eq('id', cleanId)
-          .maybeSingle();
-        if (!error && data) billData = data;
-      }
+      if (!rpcError && rpcData && rpcData.bill) {
+        const billData = rpcData.bill;
+        const sData = rpcData.shop;
+        const itemRows = Array.isArray(rpcData.items) ? rpcData.items : [];
 
-      // 2. Try finding by exact bill_number
-      if (!billData) {
-        const { data, error } = await (supabase.from('bills') as any)
-          .select('*')
-          .eq('bill_number', cleanId)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (!error && data) billData = data;
-      }
-
-      // 3. Try with or without '#' prefix
-      if (!billData) {
-        const altNumber = cleanId.startsWith('#') ? cleanId.replace(/^#/, '') : `#${cleanId}`;
-        const { data, error } = await (supabase.from('bills') as any)
-          .select('*')
-          .eq('bill_number', altNumber)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (!error && data) billData = data;
-      }
-
-      // 4. Try ilike match if still not found
-      if (!billData && cleanId.length >= 3) {
-        const { data, error } = await (supabase.from('bills') as any)
-          .select('*')
-          .ilike('bill_number', `%${cleanId}%`)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (!error && data) billData = data;
-      }
-
-      if (billData) {
-        // Fetch items directly from bill_items (guaranteeing edited items show)
-        const { data: itemRows } = await (supabase.from('bill_items') as any)
-          .select('*')
-          .eq('bill_id', billData.id)
-          .order('created_at', { ascending: true });
-
-        const items: BillItemRecord[] = (itemRows || []).map((it: any) => ({
+        const items: BillItemRecord[] = itemRows.map((it: any) => ({
           id: it.id,
           menuItemId: it.menu_item_id,
           itemName: it.item_name,
@@ -300,50 +256,42 @@ export const billingService = {
           lineTotal: Number(it.line_total) || 0,
         }));
 
-        // Fetch shop details
         let shopObj: Shop | null = null;
-        if (billData.shop_id) {
-          const { data: sData } = await (supabase.from('shops') as any)
-            .select('*')
-            .eq('id', billData.shop_id)
-            .maybeSingle();
-
-          if (sData) {
-            shopObj = {
-              id: sData.id,
-              name: sData.name,
-              shopType: sData.shop_type,
-              phone: sData.phone,
-              email: sData.email,
-              address: sData.address || '',
-              city: sData.city || '',
-              state: sData.state || 'Tamil Nadu',
-              country: sData.country || 'India',
-              pincode: sData.pincode || '',
-              latitude: sData.latitude,
-              longitude: sData.longitude,
-              logoUrl: sData.logo_url,
-              currencyCode: sData.currency_code || 'INR',
-              timezone: sData.timezone || 'Asia/Kolkata',
-              gstEnabled: sData.gst_enabled ?? false,
-              gstRate: sData.gst_rate ?? 5,
-              gstNumber: sData.gst_number,
-              roundOffEnabled: sData.round_off_enabled ?? true,
-              dailyBackupEnabled: sData.daily_backup_enabled ?? true,
-              printerEnabled: sData.printer_enabled ?? false,
-              printerName: sData.printer_name,
-              tableManagementEnabled: sData.table_management_enabled ?? false,
-              tableCount: sData.table_count ?? 6,
-              ownerName: sData.owner_name,
-              invoicePrefix: sData.invoice_prefix,
-              invoiceResetCycle: sData.invoice_reset_cycle,
-              totalBillsCreated: sData.total_bills_created ?? 0,
-              upiId: sData.upi_id,
-              isActive: sData.is_active ?? true,
-              createdAt: sData.created_at,
-              updatedAt: sData.updated_at,
-            };
-          }
+        if (sData) {
+          shopObj = {
+            id: sData.id,
+            name: sData.name,
+            shopType: sData.shop_type,
+            phone: sData.phone,
+            email: sData.email,
+            address: sData.address || '',
+            city: sData.city || '',
+            state: sData.state || 'Tamil Nadu',
+            country: sData.country || 'India',
+            pincode: sData.pincode || '',
+            latitude: sData.latitude,
+            longitude: sData.longitude,
+            logoUrl: sData.logo_url,
+            currencyCode: sData.currency_code || 'INR',
+            timezone: sData.timezone || 'Asia/Kolkata',
+            gstEnabled: sData.gst_enabled ?? false,
+            gstRate: sData.gst_rate ?? 5,
+            gstNumber: sData.gst_number,
+            roundOffEnabled: sData.round_off_enabled ?? true,
+            dailyBackupEnabled: sData.daily_backup_enabled ?? true,
+            printerEnabled: sData.printer_enabled ?? false,
+            printerName: sData.printer_name,
+            tableManagementEnabled: sData.table_management_enabled ?? false,
+            tableCount: sData.table_count ?? 6,
+            ownerName: sData.owner_name,
+            invoicePrefix: sData.invoice_prefix,
+            invoiceResetCycle: sData.invoice_reset_cycle,
+            totalBillsCreated: sData.total_bills_created ?? 0,
+            upiId: sData.upi_id,
+            isActive: sData.is_active ?? true,
+            createdAt: sData.created_at,
+            updatedAt: sData.updated_at,
+          };
         }
 
         const bill: Bill = {

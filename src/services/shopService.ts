@@ -173,36 +173,32 @@ export const shopService = {
         created_at: shop.createdAt,
       });
 
-      // 2. Ensure Profile exists
-      await (supabase.from('profiles') as any).upsert({
-        id: ownerUserId,
-        full_name: cleanOwnerName,
-        phone: shop.phone,
-      });
+      // 2. Ensure Profile uses authenticated auth.uid() when available
+      let resolvedOwnerUid: string | null = params.ownerId || null;
+      try {
+        const { data: userData } = await supabase.auth.getUser();
+        if (userData?.user?.id) resolvedOwnerUid = userData.user.id;
+      } catch {}
+      if (resolvedOwnerUid) {
+        await (supabase.from('profiles') as any).upsert({
+          id: resolvedOwnerUid,
+          full_name: cleanOwnerName,
+          phone: shop.phone,
+        });
+      }
 
       // 3. Upsert Owner Member
       await (supabase.from('shop_members') as any).upsert({
         id: member.id,
         shop_id: shop.id,
-        user_id: ownerUserId,
+        user_id: resolvedOwnerUid,
         phone: shop.phone,
         full_name: member.fullName,
         role: 'Owner',
         is_active: true,
       });
 
-      // 4. Create Free Lifetime Subscription
-      await (supabase.from('subscriptions') as any).upsert({
-        id: generateUUID(),
-        shop_id: shop.id,
-        plan: 'free',
-        plan_name: 'Free Forever',
-        status: 'active',
-        amount: 0.00,
-        interval: 'lifetime',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      });
+      // Free subscription row is auto-created server-side by shops AFTER INSERT trigger.
 
       // 5. Bootstrap starter menu items
       await menuService.bootstrapShopCatalog(shop.id, shop.shopType);
@@ -483,44 +479,26 @@ export const shopService = {
     const members = await storage.getObject<ShopMember[]>(key, []);
     const cleanPhone = params.phone.replace(/[^0-9]/g, '').slice(-10);
     const memberId = generateUUID();
-    let profileId = '';
+    let resolvedProfileId: string | null = null;
 
-    // Relational Foreign Key Integrity: shop_members.user_id -> profiles(id)
+    // Look up existing profile by phone (if not registered yet, otp-auth links auth.uid() on first login)
     try {
       const { data: existingProf } = await (supabase.from('profiles') as any)
-        .select('id, full_name, phone')
+        .select('id')
         .eq('phone', cleanPhone)
         .maybeSingle();
 
       if (existingProf?.id) {
-        profileId = existingProf.id;
-        if (!existingProf.full_name || existingProf.full_name === 'Staff Member') {
-          await (supabase.from('profiles') as any)
-            .update({
-              full_name: params.fullName.trim(),
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', profileId);
-        }
-      } else {
-        profileId = generateUUID();
-        await (supabase.from('profiles') as any).insert({
-          id: profileId,
-          full_name: params.fullName.trim(),
-          phone: cleanPhone,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
+        resolvedProfileId = existingProf.id;
       }
     } catch (profErr) {
-      console.warn('Profile sync in addStaffMember notice:', profErr);
-      if (!profileId) profileId = generateUUID();
+      console.warn('Profile lookup in addStaffMember notice:', profErr);
     }
 
     const newMember: ShopMember = {
       id: memberId,
       shopId,
-      userId: profileId,
+      userId: resolvedProfileId || generateUUID(),
       fullName: params.fullName.trim(),
       phone: cleanPhone,
       role: params.role,
@@ -535,7 +513,7 @@ export const shopService = {
       await (supabase.from('shop_members') as any).insert({
         id: newMember.id,
         shop_id: shopId,
-        user_id: profileId,
+        user_id: resolvedProfileId,
         full_name: newMember.fullName,
         phone: newMember.phone,
         role: newMember.role,
