@@ -25,22 +25,35 @@ export const PendingPaymentsScreen: React.FC = () => {
   const [collectAmount, setCollectAmount] = useState<string>('');
   const [collectMode, setCollectMode] = useState<PaymentMethod>('Cash');
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadData = async () => {
-    if (!shop?.id) return;
+    if (!shop?.id) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
-    const allBills = await billingService.getBills(shop.id);
-    const getPending = (b: Bill) => {
-      if (b.status === 'deleted' || b.status === 'cancelled') return 0;
-      if (b.pendingAmount != null && b.pendingAmount > 0) return Number(b.pendingAmount) || 0;
-      if (b.paymentMode === 'Pending' || b.paymentMode === 'Partial Pay') {
-        return Math.max(0, (Number(b.totalAmount) || 0) - (Number(b.paidAmount) || 0));
-      }
-      return 0;
-    };
-    const dueBills = allBills.filter(b => getPending(b) > 0);
-    setPendingBills(dueBills);
-    setIsLoading(false);
+    setLoadError(null);
+    try {
+      const allBills = await billingService.getBills(shop.id);
+      const getPending = (b: Bill) => {
+        if (b.status === 'deleted' || b.status === 'cancelled') return 0;
+        if (b.pendingAmount != null && b.pendingAmount > 0) return Number(b.pendingAmount) || 0;
+        if (b.paymentMode === 'Pending' || b.paymentMode === 'Partial Pay') {
+          return Math.max(0, (Number(b.totalAmount) || 0) - (Number(b.paidAmount) || 0));
+        }
+        return 0;
+      };
+      const dueBills = allBills.filter(b => getPending(b) > 0);
+      setPendingBills(dueBills);
+      setHasLoaded(true);
+    } catch (err) {
+      console.warn('loadData pending error:', err);
+      setLoadError('Failed to load pending dues. Please try again.');
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -94,9 +107,13 @@ export const PendingPaymentsScreen: React.FC = () => {
           <span className="text-xs font-bold text-amber-700 uppercase tracking-wider block mb-1">
             Khata & Customer Dues
           </span>
-          <h2 className="text-2xl font-black text-amber-900">{formatRupee(totalOutstanding)}</h2>
+          <h2 className="text-2xl font-black text-amber-900">
+            {isLoading && !hasLoaded ? '—' : formatRupee(totalOutstanding)}
+          </h2>
           <p className="text-xs text-amber-800 mt-1">
-            Total outstanding credit across {pendingBills.length} unpaid / partially paid customer bills
+            {isLoading && !hasLoaded
+              ? 'Loading outstanding customer dues...'
+              : `Total outstanding credit across ${pendingBills.length} unpaid / partially paid customer bills`}
           </p>
         </div>
 
@@ -114,10 +131,20 @@ export const PendingPaymentsScreen: React.FC = () => {
 
       {/* Due Bills Table */}
       <div className="bg-white rounded-2xl border border-[#EBE7E1] shadow-card overflow-hidden">
-        {isLoading ? (
+        {isLoading && !hasLoaded ? (
           <div className="p-12 text-center text-xs text-[#76716B]">
             <div className="w-8 h-8 border-3 border-[#FF5F00] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
             <span>Loading pending dues...</span>
+          </div>
+        ) : loadError && pendingBills.length === 0 ? (
+          <div className="p-12 text-center text-xs text-[#76716B] space-y-3">
+            <p className="font-bold text-[#DC2626]">{loadError}</p>
+            <button
+              onClick={loadData}
+              className="px-4 py-2 rounded-xl bg-[#FF5F00] text-white font-bold text-xs hover:bg-[#e55500] transition"
+            >
+              Retry
+            </button>
           </div>
         ) : filteredBills.length === 0 ? (
           <div className="p-12 text-center text-xs text-[#76716B]">

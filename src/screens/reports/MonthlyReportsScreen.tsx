@@ -25,11 +25,16 @@ export const MonthlyReportsScreen: React.FC = () => {
   const [selectedMonth, setSelectedMonth] = useState<number>(new Date().getMonth());
   const [selectedYear, setSelectedYear] = useState<number>(new Date().getFullYear());
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function loadData() {
-      if (!shop?.id) return;
-      setIsLoading(true);
+  const loadData = async () => {
+    if (!shop?.id) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    setLoadError(null);
+    try {
       const [bList, eList] = await Promise.all([
         billingService.getBills(shop.id),
         expenseService.getExpenses(shop.id),
@@ -39,12 +44,20 @@ export const MonthlyReportsScreen: React.FC = () => {
 
       const rep = reportService.getMonthlyReportData(bList, eList, selectedYear, selectedMonth);
       setReport(rep);
+    } catch (err) {
+      console.warn('MonthlyReports loadData error:', err);
+      setLoadError('Failed to load report data. Please try again.');
+    } finally {
       setIsLoading(false);
     }
+  };
+
+  useEffect(() => {
     loadData();
   }, [shop?.id, selectedMonth, selectedYear]);
 
   const handlePrint = () => {
+    if (isLoading || !report || loadError) return;
     window.print();
   };
 
@@ -79,7 +92,8 @@ export const MonthlyReportsScreen: React.FC = () => {
 
           <button
             onClick={handlePrint}
-            className="px-3 py-2 rounded-xl border border-[#EBE7E1] bg-white hover:bg-[#FAF8F5] text-xs font-bold flex items-center gap-1.5"
+            disabled={isLoading || !report || Boolean(loadError)}
+            className="px-3 py-2 rounded-xl border border-[#EBE7E1] bg-white hover:bg-[#FAF8F5] disabled:opacity-50 disabled:cursor-not-allowed text-xs font-bold flex items-center gap-1.5"
           >
             <Printer className="w-3.5 h-3.5 text-[#FF5F00]" />
             <span className="hidden sm:inline">Print Report</span>
@@ -87,7 +101,22 @@ export const MonthlyReportsScreen: React.FC = () => {
         </div>
       </div>
 
-      {report && (
+      {isLoading ? (
+        <div className="p-12 text-center text-xs text-[#76716B] bg-white rounded-2xl border border-[#EBE7E1] shadow-card">
+          <div className="w-8 h-8 border-3 border-[#FF5F00] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+          <span>Loading monthly reports...</span>
+        </div>
+      ) : loadError ? (
+        <div className="p-12 text-center text-xs text-[#76716B] bg-white rounded-2xl border border-[#EBE7E1] shadow-card space-y-3">
+          <p className="font-bold text-[#DC2626]">{loadError}</p>
+          <button
+            onClick={loadData}
+            className="px-4 py-2 rounded-xl bg-[#FF5F00] text-white font-bold text-xs hover:bg-[#e55500] transition"
+          >
+            Retry
+          </button>
+        </div>
+      ) : report && (
         <>
           {/* Top 3 Summary Cards */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

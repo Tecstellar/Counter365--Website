@@ -89,10 +89,15 @@ export const SalesMenuScreen: React.FC<SalesMenuScreenProps> = ({
   const [savedBill, setSavedBill] = useState<Bill | null>(null);
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadMenu = async (showLoading = true) => {
-    if (!shop?.id) return;
+    if (!shop?.id) {
+      setIsLoading(false);
+      return;
+    }
     if (showLoading) setIsLoading(true);
+    setLoadError(null);
     setIsRefreshing(true);
     try {
       const [cats, itms] = await Promise.all([
@@ -103,6 +108,7 @@ export const SalesMenuScreen: React.FC<SalesMenuScreenProps> = ({
       setItems(itms);
     } catch (err) {
       console.warn('Failed to load menu items:', err);
+      setLoadError('Failed to load menu items. Please try again.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -550,6 +556,16 @@ export const SalesMenuScreen: React.FC<SalesMenuScreenProps> = ({
             <div className="h-64 flex flex-col items-center justify-center gap-2 text-xs text-[#76716B]">
               <div className="w-8 h-8 border-3 border-[#FF5F00] border-t-transparent rounded-full animate-spin" />
               <span>Loading menu items...</span>
+            </div>
+          ) : loadError && items.length === 0 ? (
+            <div className="h-64 flex flex-col items-center justify-center gap-3 text-center">
+              <p className="text-sm font-bold text-[#DC2626]">{loadError}</p>
+              <button
+                onClick={() => loadMenu(true)}
+                className="px-4 py-2 rounded-xl bg-[#FF5F00] text-white font-bold text-xs hover:bg-[#e55500] transition"
+              >
+                Retry
+              </button>
             </div>
           ) : filteredItems.length === 0 ? (
             <div className="h-64 flex flex-col items-center justify-center gap-3 text-center">
