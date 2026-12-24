@@ -1,10 +1,30 @@
 import { Bill, ExpenseRecord, DayClosingReport, MonthlyReportData, Shop } from '../types/models';
 
+function toLocalDateStr(date: Date = new Date()): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function isSameLocalCalendarDay(dateValue: string | undefined | null, targetDateStr: string): boolean {
+  if (!dateValue) return false;
+  const trimmed = String(dateValue).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed === targetDateStr;
+  const d = new Date(trimmed);
+  if (isNaN(d.getTime())) return false;
+  return toLocalDateStr(d) === targetDateStr;
+}
+
 export const reportService = {
   getDayClosingReport(bills: Bill[], expenses: ExpenseRecord[], shop: Shop, targetDate?: string): DayClosingReport {
-    const todayStr = targetDate || new Date().toISOString().split('T')[0];
-    const filteredBills = bills.filter(b => b.status !== 'cancelled' && b.createdAt.startsWith(todayStr));
-    const filteredExpenses = expenses.filter(e => e.expenseDate.startsWith(todayStr));
+    const todayStr = targetDate || toLocalDateStr(new Date());
+    const filteredBills = bills.filter(
+      b =>
+        !b.isDeleted &&
+        b.status !== 'deleted' &&
+        !b.isCancelled &&
+        b.status !== 'cancelled' &&
+        isSameLocalCalendarDay(b.createdAt, todayStr)
+    );
+    const filteredExpenses = expenses.filter(e => isSameLocalCalendarDay(e.expenseDate, todayStr));
 
     let cashSales = 0;
     let gpaySales = 0;
