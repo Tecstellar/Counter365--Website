@@ -4,7 +4,6 @@ import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
 import { qrPairingService, QrPairingSession } from '../services/qrPairingService';
-import { DEMO_REVIEW_PHONE, DEMO_REVIEW_OTP } from '../services/twoFactorService';
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
@@ -130,12 +129,8 @@ export const LoginScreen: React.FC = () => {
 
     if (res.success) {
       setIsOtpSent(true);
-      setResendCooldown(30);
-      if (rawNumber === DEMO_REVIEW_PHONE) {
-        setMsg(`Demo OTP code: ${DEMO_REVIEW_OTP}`);
-      } else {
-        setMsg(`Code sent to +91 ${rawNumber}.`);
-      }
+      setResendCooldown(res.cooldownSeconds || 45);
+      setMsg(res.message || `Code sent to +91 ${rawNumber}.`);
       setTimeout(() => {
         otpInputRefs.current[0]?.focus();
       }, 100);

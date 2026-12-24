@@ -46,9 +46,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     async function loadSession() {
       try {
+        const supabaseSession = await authService.getSupabaseSession();
         const session = await authService.getStoredSession();
         if (session.profile) {
-          setProfile(session.profile);
+          const alignedProfile =
+            supabaseSession?.user?.id && session.profile.id !== supabaseSession.user.id
+              ? { ...session.profile, id: supabaseSession.user.id }
+              : session.profile;
+          setProfile(alignedProfile);
         }
         if (session.shop) {
           setCurrentShop(session.shop);
