@@ -1,14 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { QRCodeSVG } from 'qrcode.react';
 import { useAuth } from '../context/AuthContext';
 import { useShop } from '../context/ShopContext';
-import { qrPairingService, QrPairingSession } from '../services/qrPairingService';
 
 export const LoginScreen: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { sendOtp, verifyOtp, setSessionDirect, profile } = useAuth();
+  const { sendOtp, verifyOtp, profile } = useAuth();
   const { shop, setShopDirect, refreshSubscription } = useShop();
 
   // Redirect if already logged in with active shop
@@ -18,8 +16,8 @@ export const LoginScreen: React.FC = () => {
     }
   }, [profile, shop, navigate]);
 
-  // Tabs: 0 = QR pairing, 1 = Mobile OTP
-  const [activeTab, setActiveTab] = useState<0 | 1>(searchParams.get('phone') ? 1 : 0);
+  // Tabs: 1 = Mobile OTP (default; QR pairing disabled until server-issued session exchange is enabled)
+  const [activeTab, setActiveTab] = useState<0 | 1>(1);
 
   // Phone & OTP states
   const [phone, setPhone] = useState(searchParams.get('phone') || '');
@@ -33,74 +31,6 @@ export const LoginScreen: React.FC = () => {
   const [resendCooldown, setResendCooldown] = useState(0);
 
   const otpInputRefs = useRef<Array<HTMLInputElement | null>>([]);
-
-  // QR Session states
-  const [qrSession, setQrSession] = useState<QrPairingSession | null>(null);
-  const [qrProgress, setQrProgress] = useState(1);
-  const [isQrSwapping, setIsQrSwapping] = useState(false);
-  const sessionStartTimeRef = useRef<number>(Date.now());
-  const QR_LIFETIME_MS = 60000;
-
-  // Initialize or refresh QR session
-  const initQrSession = () => {
-    setIsQrSwapping(true);
-    const session = qrPairingService.createPairingSession();
-    setQrSession(session);
-    sessionStartTimeRef.current = Date.now();
-    setQrProgress(1);
-    setMsg('');
-    setTimeout(() => setIsQrSwapping(false), 500);
-  };
-
-  useEffect(() => {
-    if (activeTab === 0) {
-      initQrSession();
-    }
-  }, [activeTab]);
-
-  // QR lifetime progress bar (60s countdown)
-  useEffect(() => {
-    if (activeTab !== 0) return;
-
-    const interval = setInterval(() => {
-      const elapsed = Date.now() - sessionStartTimeRef.current;
-      const remainingRatio = Math.max(0, 1 - elapsed / QR_LIFETIME_MS);
-      setQrProgress(remainingRatio);
-
-      if (remainingRatio <= 0) {
-        initQrSession();
-      }
-    }, 150);
-
-    return () => clearInterval(interval);
-  }, [activeTab]);
-
-  // Subscribe to QR pairing confirmation via Supabase Realtime
-  useEffect(() => {
-    if (!qrSession || activeTab !== 0) return;
-
-    const cleanup = qrPairingService.subscribeToPairing(
-      qrSession,
-      async (approvalData) => {
-        setIsLoading(true);
-        setMsg('Mobile pairing confirmed! Logging you in…');
-        setIsError(false);
-        await setSessionDirect(approvalData.profile, approvalData.shop, approvalData.member);
-        setShopDirect(approvalData.shop);
-        await refreshSubscription();
-        setIsLoading(false);
-        navigate('/dashboard', { replace: true });
-      },
-      (err) => {
-        setMsg(err || 'Pairing error. Please refresh.');
-        setIsError(true);
-      }
-    );
-
-    return () => {
-      cleanup();
-    };
-  }, [qrSession, activeTab, navigate, setSessionDirect, refreshSubscription]);
 
   // Resend cooldown timer
   useEffect(() => {
@@ -871,79 +801,36 @@ export const LoginScreen: React.FC = () => {
                 </button>
               </div>
 
-              {/* PANEL 0: QR PAIRING */}
+              {/* PANEL 0: QR PAIRING (temporarily disabled for authenticated security) */}
               {activeTab === 0 && (
                 <div className="panel" id="p0" role="tabpanel" aria-labelledby="t0">
-                  <div className="pair">
-                    <div className="pl">
-                      <div className="qrwrap">
-                        <div className={`qr ${isQrSwapping ? 'swap' : ''}`} id="qr">
-                          {qrSession?.qrPayload ? (
-                            <QRCodeSVG
-                              value={qrSession.qrPayload}
-                              size={190}
-                              level="H"
-                              includeMargin={false}
-                              imageSettings={{
-                                src: '/counter365_icon_dark.png',
-                                height: 38,
-                                width: 38,
-                                excavate: true,
-                              }}
-                            />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-xs text-[#6b6a62]">
-                              Generating…
-                            </div>
-                          )}
-                          <div className="scan"></div>
-                        </div>
-
-                        {/* Session Lifetime Bar */}
-                        <div className="life">
-                          <span style={{ transform: `scaleX(${qrProgress})` }}></span>
-                        </div>
-                      </div>
-
-                      <p className="status">
-                        <span className="dot"></span>
-                        <span>{isLoading ? 'Confirming authentication…' : 'Waiting for mobile pairing…'}</span>
-                      </p>
-                      {qrSession?.code && (
-                        <div style={{ marginTop: '8px', textAlign: 'center', fontSize: '13px', color: '#1B120B' }}>
-                          Terminal Code: <strong style={{ letterSpacing: '2px', color: '#FF5F00', fontSize: '15px' }}>{qrSession.code}</strong>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="pr">
-                      <ul className="steps">
-                        <li><span>Open Counter365 on Android</span><b>1</b></li>
-                        <li><span>Settings › Link Web Device</span><b>2</b></li>
-                        <li><span>Scan this code to confirm</span><b>3</b></li>
-                      </ul>
-
-                      <button
-                        className="refresh"
-                        type="button"
-                        onClick={initQrSession}
-                      >
-                        <svg
-                          width="15"
-                          height="15"
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="2.4"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        >
-                          <path d="M21 12a9 9 0 1 1-3-6.7L21 8" />
-                          <path d="M21 3v5h-5" />
-                        </svg>
-                        <span>Refresh QR code</span>
-                      </button>
-                    </div>
+                  <div style={{ padding: '16px 8px', textAlign: 'center' }}>
+                    <p style={{ fontSize: '14px', fontWeight: 700, color: '#1B120B', marginBottom: '6px' }}>
+                      QR Pairing Temporarily Disabled
+                    </p>
+                    <p style={{ fontSize: '12px', color: '#76716B', lineHeight: 1.5, marginBottom: '16px' }}>
+                      For your shop data protection, web sessions require verified Mobile OTP sign-in.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(1);
+                        setMsg('');
+                        setIsError(false);
+                      }}
+                      style={{
+                        background: '#FF5F00',
+                        color: '#FFFFFF',
+                        border: 0,
+                        borderRadius: '10px',
+                        padding: '10px 18px',
+                        fontSize: '13px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                      }}
+                    >
+                      Continue with Mobile OTP →
+                    </button>
                   </div>
                 </div>
               )}

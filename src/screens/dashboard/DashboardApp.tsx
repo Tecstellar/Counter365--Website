@@ -354,8 +354,21 @@ Generated via Counter365 Cloud POS`;
     if (!shop?.id) return;
     if (!silent) setIsRefreshing(true);
     try {
+      const nowMs = Date.now();
+      let fromTime = nowMs - 90 * 24 * 60 * 60 * 1000;
+      const reportMonthStart = new Date(reportDate.getFullYear(), reportDate.getMonth(), 1).getTime() - 12 * 3600 * 1000;
+      if (!isNaN(reportMonthStart)) fromTime = Math.min(fromTime, reportMonthStart);
+      if (chartPeriod === 'yearly') {
+        const yearStart = new Date(new Date().getFullYear(), 0, 1).getTime() - 12 * 3600 * 1000;
+        fromTime = Math.min(fromTime, yearStart);
+      } else if (chartPeriod === 'custom' && customStartDate) {
+        const customMs = new Date(`${customStartDate}T00:00:00+05:30`).getTime();
+        if (!isNaN(customMs)) fromTime = Math.min(fromTime, customMs);
+      }
+      const fromDateIso = new Date(fromTime).toISOString();
+
       const [bList, mList, eList, cList, catList, vList, staff] = await Promise.all([
-        billingService.getBills(shop.id),
+        billingService.getBills(shop.id, { fromDate: fromDateIso }),
         menuService.getMenuItems(shop.id, (shop.shopType as any) || 'Tea Shop'),
         expenseService.getExpenses(shop.id),
         contactService.getCustomers(shop.id),
@@ -385,7 +398,7 @@ Generated via Counter365 Cloud POS`;
         setTimeout(() => setIsRefreshing(false), 350);
       }
     }
-  }, [shop?.id, shop?.shopType]);
+  }, [shop?.id, shop?.shopType, reportDate, chartPeriod, customStartDate]);
 
   // Initial Data Load & Continuous Multi-Device Realtime Auto-Sync
   useEffect(() => {
@@ -1199,27 +1212,70 @@ Generated via Counter365 Cloud POS`;
 
   // Comprehensive Monthly & Day-wise Analytics Memo (Starts from registration date)
   const monthlyStats = useMemo(() => {
+    const istFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+    const toIstDateStr = (val: string | undefined | null): string => {
+      if (!val) return '';
+      const trimmed = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+      const d = new Date(trimmed);
+      return isNaN(d.getTime()) ? '' : istFmt.format(d);
+    };
+
     const mBills = bills.filter(
-      (b) => b.status !== 'deleted' && (b.createdAt || '').startsWith(reportMonthKey)
+      (b) =>
+        b.status !== 'deleted' &&
+        !b.isDeleted &&
+        b.status !== 'cancelled' &&
+        !b.isCancelled &&
+        (toIstDateStr(b.createdAt).startsWith(reportMonthKey) ||
+          (b.collections || []).some((c) => toIstDateStr(c.paidAt).startsWith(reportMonthKey)))
     );
-    const mExp = expenses.filter((e) => (e.expenseDate || e.createdAt || '').startsWith(reportMonthKey));
+    const mExp = expenses.filter((e) => toIstDateStr(e.expenseDate || e.createdAt).startsWith(reportMonthKey));
 
     let cash = 0;
     let upi = 0;
     let pending = 0;
 
-    mBills.forEach((b) => {
-      const amt = Number(b.totalAmount) || 0;
-      const pend = Number(b.pendingAmount) || 0;
-      const paid = Number(b.paidAmount) || 0;
-
-      if (b.paymentMode === 'Pending' || pend > 0) {
-        pending += pend;
-        if (paid > 0) cash += paid;
-      } else if (b.paymentMode === 'GPay') {
-        upi += amt;
+    const addSplit = (b: Bill, amt: number, mode?: string) => {
+      if (amt <= 0) return;
+      if (mode === 'GPay' || mode === 'UPI') upi += amt;
+      else if (mode === 'Cash + GPay' && (b.cashAmount !== undefined || b.gpayAmount !== undefined)) {
+        const splitTotal = (b.cashAmount || 0) + (b.gpayAmount || 0);
+        if (splitTotal > 0) {
+          const cPart = Math.round(amt * ((b.cashAmount || 0) / splitTotal) * 100) / 100;
+          cash += cPart;
+          upi += Math.round((amt - cPart) * 100) / 100;
+        } else {
+          cash += amt;
+        }
       } else {
         cash += amt;
+      }
+    };
+
+    mBills.forEach((b) => {
+      const createdInMonth = toIstDateStr(b.createdAt).startsWith(reportMonthKey);
+      const cols = b.collections || [];
+      if (cols.length > 0) {
+        cols.forEach((c) => {
+          if (toIstDateStr(c.paidAt).startsWith(reportMonthKey)) {
+            addSplit(b, Number(c.amount) || 0, c.paymentMode);
+          }
+        });
+        const colSum = cols.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+        const upfrontPaid = Math.max(0, Math.round(((Number(b.paidAmount) || 0) - colSum) * 100) / 100);
+        if (upfrontPaid > 0 && createdInMonth) {
+          addSplit(b, upfrontPaid, b.paymentMode);
+        }
+        if (createdInMonth && (Number(b.pendingAmount) || 0) > 0) {
+          pending += Number(b.pendingAmount) || 0;
+        }
+      } else if (createdInMonth) {
+        const amt = Number(b.totalAmount) || 0;
+        const pend = Number(b.pendingAmount) || 0;
+        const paid = b.paidAmount !== undefined ? Number(b.paidAmount) || 0 : (b.paymentMode === 'Pending' ? 0 : amt);
+        if (pend > 0) pending += pend;
+        if (paid > 0) addSplit(b, paid, b.paymentMode);
       }
     });
 
@@ -1244,24 +1300,36 @@ Generated via Counter365 Cloud POS`;
       bills: Bill[];
     }> = [];
 
-    const todayDateStr = new Date().toISOString().split('T')[0];
+    const todayDateStr = istFmt.format(new Date());
 
     for (let d = startDay; d <= totalDaysInMonth; d++) {
       const dayDateStr = `${reportMonthKey}-${String(d).padStart(2, '0')}`;
       const dayObj = new Date(reportYear, reportMonthIdx, d);
       const weekday = dayObj.toLocaleDateString('en-IN', { weekday: 'short' });
-      const dayBills = mBills.filter((b) => (b.createdAt || '').startsWith(dayDateStr));
-      const dayExp = mExp.filter((e) => (e.expenseDate || e.createdAt || '').startsWith(dayDateStr));
+      const dayBills = mBills.filter(
+        (b) =>
+          toIstDateStr(b.createdAt) === dayDateStr ||
+          (b.collections || []).some((c) => toIstDateStr(c.paidAt) === dayDateStr)
+      );
+      const dayExp = mExp.filter((e) => toIstDateStr(e.expenseDate || e.createdAt) === dayDateStr);
 
       let dSales = 0;
       dayBills.forEach((b) => {
-        const amt = Number(b.totalAmount) || 0;
-        const pend = Number(b.pendingAmount) || 0;
-        const paid = Number(b.paidAmount) || 0;
-        if (b.paymentMode === 'Pending' || pend > 0) {
+        const cols = b.collections || [];
+        if (cols.length > 0) {
+          dSales += cols.reduce(
+            (cs, c) => (toIstDateStr(c.paidAt) === dayDateStr ? cs + (Number(c.amount) || 0) : cs),
+            0
+          );
+          const colSum = cols.reduce((cs, c) => cs + (Number(c.amount) || 0), 0);
+          const upfrontPaid = Math.max(0, Math.round(((Number(b.paidAmount) || 0) - colSum) * 100) / 100);
+          if (upfrontPaid > 0 && toIstDateStr(b.createdAt) === dayDateStr) {
+            dSales += upfrontPaid;
+          }
+        } else if (toIstDateStr(b.createdAt) === dayDateStr) {
+          const amt = Number(b.totalAmount) || 0;
+          const paid = b.paidAmount !== undefined ? Number(b.paidAmount) || 0 : (b.paymentMode === 'Pending' ? 0 : amt);
           dSales += paid;
-        } else {
-          dSales += amt;
         }
       });
       const dExpAmt = dayExp.reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -1942,14 +2010,20 @@ Generated via Counter365 POS Cloud`;
 
   // Menu Toggle Availability
   const handleToggleMenu = async (item: MenuItem) => {
-    const nextState = !item.isAvailable;
+    const prevState = Boolean(item.isAvailable);
+    const nextState = !prevState;
     setMenuItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, isAvailable: nextState } : m)));
     if (editingMenuItem?.id === item.id) {
       setMenuFormIsAvailable(nextState);
     }
     try {
       await menuService.toggleAvailability(item.id, shop.id, nextState);
-    } catch (err) {
+    } catch (err: any) {
+      setMenuItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, isAvailable: prevState } : m)));
+      if (editingMenuItem?.id === item.id) {
+        setMenuFormIsAvailable(prevState);
+      }
+      showToast(err?.message || 'Failed to update availability.');
       console.error(err);
     }
   };

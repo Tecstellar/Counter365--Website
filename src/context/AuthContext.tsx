@@ -48,9 +48,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         const supabaseSession = await authService.getSupabaseSession();
         const session = await authService.getStoredSession();
+        if (!supabaseSession?.user?.id) {
+          if (session.profile || session.shop || session.member) {
+            await authService.clearSession();
+          }
+          setProfile(null);
+          setMember(null);
+          setCurrentShop(null);
+          setCurrentRole('Owner');
+          setIsLoading(false);
+          return;
+        }
         if (session.profile) {
           const alignedProfile =
-            supabaseSession?.user?.id && session.profile.id !== supabaseSession.user.id
+            session.profile.id !== supabaseSession.user.id
               ? { ...session.profile, id: supabaseSession.user.id }
               : session.profile;
           setProfile(alignedProfile);
@@ -308,7 +319,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const setSessionDirect = async (newProfile: UserProfile, newShop: Shop, newMember?: ShopMember): Promise<void> => {
-    await storage.setObject(LOCAL_PROFILE_KEY, newProfile);
+    const supabaseSession = await authService.getSupabaseSession();
+    if (!supabaseSession?.user?.id) {
+      throw new Error('Authenticated Supabase session required. Please sign in with Mobile OTP.');
+    }
+    const alignedProfile: UserProfile = {
+      ...newProfile,
+      id: supabaseSession.user.id,
+    };
+    await storage.setObject(LOCAL_PROFILE_KEY, alignedProfile);
     await storage.setObject(LOCAL_SHOP_KEY, newShop);
     setCurrentShop(newShop);
     if (newMember) {
@@ -318,7 +337,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } else {
       setCurrentRole('Owner');
     }
-    setProfile(newProfile);
+    setProfile(alignedProfile);
   };
 
   const logout = async (): Promise<void> => {

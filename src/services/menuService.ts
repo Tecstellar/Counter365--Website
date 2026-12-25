@@ -228,7 +228,7 @@ export const menuService = {
     await storage.setObject(key, categories);
 
     try {
-      await (supabase.from('menu_categories') as any).upsert(
+      const { error } = await (supabase.from('menu_categories') as any).upsert(
         {
           id: category.id,
           shop_id: category.shopId,
@@ -238,8 +238,12 @@ export const menuService = {
         },
         { onConflict: 'shop_id,name' }
       );
-    } catch (err) {
+      if (error) {
+        throw new Error(error.message || 'Failed to save category on server');
+      }
+    } catch (err: any) {
       console.warn('saveCategory remote error:', err);
+      throw err instanceof Error ? err : new Error(err?.message || 'Failed to save category on server');
     }
 
     return category;

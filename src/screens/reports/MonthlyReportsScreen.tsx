@@ -35,8 +35,10 @@ export const MonthlyReportsScreen: React.FC = () => {
     setIsLoading(true);
     setLoadError(null);
     try {
+      const monthFrom = new Date(Date.UTC(selectedYear, selectedMonth, 1, 0, 0, 0) - 12 * 3600 * 1000).toISOString();
+      const monthTo = new Date(Date.UTC(selectedYear, selectedMonth + 1, 1, 23, 59, 59)).toISOString();
       const [bList, eList] = await Promise.all([
-        billingService.getBills(shop.id),
+        billingService.getBills(shop.id, { fromDate: monthFrom, toDate: monthTo }),
         expenseService.getExpenses(shop.id),
       ]);
       setBills(bList);

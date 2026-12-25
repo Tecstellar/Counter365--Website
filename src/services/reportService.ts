@@ -1,7 +1,41 @@
 import { Bill, ExpenseRecord, DayClosingReport, MonthlyReportData, Shop } from '../types/models';
 
+const istDateFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+
 function toLocalDateStr(date: Date = new Date()): string {
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return istDateFormatter.format(date);
+}
+
+function getUpfrontPaidForBill(b: Bill): number {
+  const cols = b.collections || [];
+  const colSum = cols.reduce((sum, c) => sum + (Number(c.amount) || 0), 0);
+  const paidAmt = b.paidAmount !== undefined ? Number(b.paidAmount) || 0 : (b.paymentMode === 'Pending' ? 0 : Number(b.totalAmount) || 0);
+  return Math.max(0, Math.round((paidAmt - colSum) * 100) / 100);
+}
+
+function addPaymentSplit(
+  b: Bill,
+  amount: number,
+  mode: string | undefined,
+  onCash: (v: number) => void,
+  onGpay: (v: number) => void
+) {
+  if (amount <= 0) return;
+  if (mode === 'GPay' || mode === 'UPI') {
+    onGpay(amount);
+  } else if (mode === 'Cash + GPay' && (b.cashAmount !== undefined || b.gpayAmount !== undefined)) {
+    const splitTotal = (b.cashAmount || 0) + (b.gpayAmount || 0);
+    if (splitTotal > 0) {
+      const cashRatio = (b.cashAmount || 0) / splitTotal;
+      const cashPart = Math.round(amount * cashRatio * 100) / 100;
+      onCash(cashPart);
+      onGpay(Math.round((amount - cashPart) * 100) / 100);
+    } else {
+      onCash(amount);
+    }
+  } else {
+    onCash(amount);
+  }
 }
 
 function isSameLocalCalendarDay(dateValue: string | undefined | null, targetDateStr: string): boolean {
@@ -80,7 +114,7 @@ export const reportService = {
       if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed.startsWith(monthPrefix);
       const d = new Date(trimmed);
       if (isNaN(d.getTime())) return false;
-      return d.getFullYear() === year && d.getMonth() === month;
+      return toLocalDateStr(d).startsWith(monthPrefix);
     };
 
     const monthBills = bills.filter(b => {
@@ -104,23 +138,26 @@ export const reportService = {
         b.collections.forEach(c => {
           if (isInTargetMonth(c.paidAt)) {
             totalSales += c.amount;
-            if (c.paymentMode === 'GPay' || (c.paymentMode as string) === 'UPI') {
-              gpaySales += c.amount;
-            } else if (c.paymentMode === 'Cash + GPay' && (b.cashAmount !== undefined || b.gpayAmount !== undefined)) {
-              const splitTotal = (b.cashAmount || 0) + (b.gpayAmount || 0);
-              if (splitTotal > 0) {
-                const cashRatio = (b.cashAmount || 0) / splitTotal;
-                const cashPart = Math.round(c.amount * cashRatio * 100) / 100;
-                cashSales += cashPart;
-                gpaySales += Math.round((c.amount - cashPart) * 100) / 100;
-              } else {
-                cashSales += c.amount;
-              }
-            } else {
-              cashSales += c.amount;
-            }
+            addPaymentSplit(
+              b,
+              c.amount,
+              c.paymentMode,
+              (v) => { cashSales += v; },
+              (v) => { gpaySales += v; }
+            );
           }
         });
+        const upfrontPaid = getUpfrontPaidForBill(b);
+        if (upfrontPaid > 0 && createdInMonth) {
+          totalSales += upfrontPaid;
+          addPaymentSplit(
+            b,
+            upfrontPaid,
+            b.paymentMode,
+            (v) => { cashSales += v; },
+            (v) => { gpaySales += v; }
+          );
+        }
         if (createdInMonth && (b.pendingAmount || 0) > 0) {
           pendingSales += b.pendingAmount || 0;
         }
@@ -186,7 +223,8 @@ export const reportService = {
         if (b.collections && b.collections.length > 0) {
           const colSum = b.collections.reduce((cs, c) =>
             isSameLocalCalendarDay(c.paidAt, dayDateStr) ? cs + c.amount : cs, 0);
-          return s + colSum;
+          const upfrontPaid = isSameLocalCalendarDay(b.createdAt, dayDateStr) ? getUpfrontPaidForBill(b) : 0;
+          return s + colSum + upfrontPaid;
         }
         return s + (b.paidAmount !== undefined ? b.paidAmount : (b.paymentMode === 'Pending' ? 0 : b.totalAmount));
       }, 0);

@@ -40,6 +40,7 @@ export const MenuScreen: React.FC = () => {
   const [newCatName, setNewCatName] = useState('');
 
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const loadData = async (showLoading = true) => {
     if (!shop?.id) return;
@@ -110,6 +111,7 @@ export const MenuScreen: React.FC = () => {
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!shop?.id || !name.trim() || !price) return;
+    setActionError(null);
 
     const p = Number(price);
     const hp = hasHalf ? Number(halfPrice) || undefined : undefined;
@@ -127,38 +129,61 @@ export const MenuScreen: React.FC = () => {
       sortOrder: editingItem?.sortOrder || items.length,
     };
 
-    await menuService.saveMenuItem(item);
-    setIsItemModalOpen(false);
-    await loadData();
+    try {
+      await menuService.saveMenuItem(item);
+      setIsItemModalOpen(false);
+      await loadData();
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to save menu dish. Please try again.');
+    }
   };
 
   const handleDeleteItem = async (itemId: string) => {
     if (!shop?.id) return;
+    setActionError(null);
     if (confirm('Are you sure you want to delete this menu dish?')) {
-      await menuService.deleteMenuItem(itemId, shop.id);
-      await loadData();
+      try {
+        await menuService.deleteMenuItem(itemId, shop.id);
+        await loadData();
+      } catch (err: any) {
+        setActionError(err?.message || 'Failed to delete menu dish.');
+      }
     }
   };
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!shop?.id || !newCatName.trim()) return;
+    setActionError(null);
 
-    await menuService.saveCategory({
-      id: generateUUID(),
-      shopId: shop.id,
-      name: newCatName.trim(),
-      sortOrder: categories.length,
-      isActive: true,
-    });
-    setNewCatName('');
-    setIsCatModalOpen(false);
-    await loadData();
+    try {
+      await menuService.saveCategory({
+        id: generateUUID(),
+        shopId: shop.id,
+        name: newCatName.trim(),
+        sortOrder: categories.length,
+        isActive: true,
+      });
+      setNewCatName('');
+      setIsCatModalOpen(false);
+      await loadData();
+    } catch (err: any) {
+      setActionError(err?.message || 'Failed to save category.');
+    }
   };
 
   return (
     <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-4">
       {/* Title & Actions Bar */}
+      {actionError && (
+        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{actionError}</span>
+          </div>
+          <button type="button" onClick={() => setActionError(null)} className="underline">Dismiss</button>
+        </div>
+      )}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-xl font-bold font-heading text-[#111111]">Menu & Category Catalog</h2>

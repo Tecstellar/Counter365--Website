@@ -145,7 +145,7 @@ export const shopService = {
 
     try {
       // 1. Upsert shop
-      await (supabase.from('shops') as any).upsert({
+      const { error: shopErr } = await (supabase.from('shops') as any).upsert({
         id: shop.id,
         name: shop.name,
         shop_type: shop.shopType,
@@ -172,6 +172,9 @@ export const shopService = {
         total_bills_created: 0,
         created_at: shop.createdAt,
       });
+      if (shopErr) {
+        throw new Error(shopErr.message || 'Failed to register shop on server');
+      }
 
       // 2. Ensure Profile uses authenticated auth.uid() when available
       let resolvedOwnerUid: string | null = params.ownerId || null;
@@ -180,15 +183,18 @@ export const shopService = {
         if (userData?.user?.id) resolvedOwnerUid = userData.user.id;
       } catch {}
       if (resolvedOwnerUid) {
-        await (supabase.from('profiles') as any).upsert({
+        const { error: profileErr } = await (supabase.from('profiles') as any).upsert({
           id: resolvedOwnerUid,
           full_name: cleanOwnerName,
           phone: shop.phone,
         });
+        if (profileErr) {
+          throw new Error(profileErr.message || 'Failed to save owner profile on server');
+        }
       }
 
       // 3. Upsert Owner Member
-      await (supabase.from('shop_members') as any).upsert({
+      const { error: memberErr } = await (supabase.from('shop_members') as any).upsert({
         id: member.id,
         shop_id: shop.id,
         user_id: resolvedOwnerUid,
@@ -197,13 +203,19 @@ export const shopService = {
         role: 'Owner',
         is_active: true,
       });
+      if (memberErr) {
+        throw new Error(memberErr.message || 'Failed to register shop owner membership on server');
+      }
 
       // Free subscription row is auto-created server-side by shops AFTER INSERT trigger.
 
       // 5. Bootstrap starter menu items
       await menuService.bootstrapShopCatalog(shop.id, shop.shopType);
-    } catch (err) {
-      console.warn('registerShop remote notice:', err);
+    } catch (err: any) {
+      await storage.removeItem(LOCAL_SHOP_KEY);
+      await storage.removeItem(LOCAL_MEMBER_KEY);
+      console.warn('registerShop remote error:', err);
+      throw err instanceof Error ? err : new Error(err?.message || 'Failed to register shop on server');
     }
 
     return { shop, member };
