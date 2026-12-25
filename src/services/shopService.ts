@@ -144,67 +144,110 @@ export const shopService = {
     await storage.setObject(LOCAL_MEMBER_KEY, member);
 
     try {
-      // 1. Upsert shop
-      const { error: shopErr } = await (supabase.from('shops') as any).upsert({
-        id: shop.id,
-        name: shop.name,
-        shop_type: shop.shopType,
-        phone: shop.phone,
-        address: shop.address,
-        city: shop.city,
-        state: shop.state,
-        country: shop.country,
-        pincode: shop.pincode,
-        latitude: shop.latitude,
-        longitude: shop.longitude,
-        logo_url: shop.logoUrl,
-        currency_code: shop.currencyCode,
-        timezone: shop.timezone,
-        gst_enabled: shop.gstEnabled,
-        gst_rate: shop.gstRate,
-        gst_number: shop.gstNumber,
-        table_management_enabled: shop.tableManagementEnabled,
-        table_count: shop.tableCount,
-        owner_name: shop.ownerName,
-        round_off_enabled: shop.roundOffEnabled,
-        daily_backup_enabled: shop.dailyBackupEnabled,
-        is_active: true,
-        total_bills_created: 0,
-        created_at: shop.createdAt,
+      // 1. Atomic server-side shop + profile + Owner provisioning (passes strict RLS)
+      const { data: rpcData, error: rpcError } = await (supabase.rpc as any)('register_shop_with_owner', {
+        p_shop_id: shop.id,
+        p_name: shop.name,
+        p_shop_type: shop.shopType,
+        p_phone: shop.phone,
+        p_address: shop.address,
+        p_city: shop.city,
+        p_state: shop.state,
+        p_country: shop.country,
+        p_pincode: shop.pincode,
+        p_latitude: shop.latitude ?? null,
+        p_longitude: shop.longitude ?? null,
+        p_logo_url: shop.logoUrl ?? null,
+        p_currency_code: shop.currencyCode,
+        p_timezone: shop.timezone,
+        p_gst_enabled: shop.gstEnabled,
+        p_gst_rate: shop.gstRate,
+        p_gst_number: shop.gstNumber,
+        p_round_off_enabled: shop.roundOffEnabled,
+        p_daily_backup_enabled: shop.dailyBackupEnabled,
+        p_printer_enabled: shop.printerEnabled,
+        p_table_management_enabled: shop.tableManagementEnabled,
+        p_table_count: shop.tableCount,
+        p_owner_name: shop.ownerName,
+        p_invoice_prefix: shop.invoicePrefix,
+        p_invoice_reset_cycle: 'monthly',
+        p_upi_id: null,
       });
-      if (shopErr) {
-        throw new Error(shopErr.message || 'Failed to register shop on server');
-      }
 
-      // 2. Ensure Profile uses authenticated auth.uid() when available
-      let resolvedOwnerUid: string | null = params.ownerId || null;
-      try {
-        const { data: userData } = await supabase.auth.getUser();
-        if (userData?.user?.id) resolvedOwnerUid = userData.user.id;
-      } catch {}
-      if (resolvedOwnerUid) {
-        const { error: profileErr } = await (supabase.from('profiles') as any).upsert({
-          id: resolvedOwnerUid,
-          full_name: cleanOwnerName,
-          phone: shop.phone,
-        });
-        if (profileErr) {
-          throw new Error(profileErr.message || 'Failed to save owner profile on server');
+      if (rpcError) {
+        const msg = String(rpcError.message || '').toLowerCase();
+        if (
+          msg.includes('unauthorized') ||
+          msg.includes('row-level security') ||
+          msg.includes('permission') ||
+          msg.includes('jwt')
+        ) {
+          throw new Error(rpcError.message || 'Authentication required to register shop.');
         }
-      }
 
-      // 3. Upsert Owner Member
-      const { error: memberErr } = await (supabase.from('shop_members') as any).upsert({
-        id: member.id,
-        shop_id: shop.id,
-        user_id: resolvedOwnerUid,
-        phone: shop.phone,
-        full_name: member.fullName,
-        role: 'Owner',
-        is_active: true,
-      });
-      if (memberErr) {
-        throw new Error(memberErr.message || 'Failed to register shop owner membership on server');
+        // Fallback for un-migrated staging environments
+        const { error: shopErr } = await (supabase.from('shops') as any).upsert({
+          id: shop.id,
+          name: shop.name,
+          shop_type: shop.shopType,
+          phone: shop.phone,
+          address: shop.address,
+          city: shop.city,
+          state: shop.state,
+          country: shop.country,
+          pincode: shop.pincode,
+          latitude: shop.latitude,
+          longitude: shop.longitude,
+          logo_url: shop.logoUrl,
+          currency_code: shop.currencyCode,
+          timezone: shop.timezone,
+          gst_enabled: shop.gstEnabled,
+          gst_rate: shop.gstRate,
+          gst_number: shop.gstNumber,
+          table_management_enabled: shop.tableManagementEnabled,
+          table_count: shop.tableCount,
+          owner_name: shop.ownerName,
+          round_off_enabled: shop.roundOffEnabled,
+          daily_backup_enabled: shop.dailyBackupEnabled,
+          is_active: true,
+          total_bills_created: 0,
+          created_at: shop.createdAt,
+        });
+        if (shopErr) {
+          throw new Error(shopErr.message || 'Failed to register shop on server');
+        }
+
+        let resolvedOwnerUid: string | null = params.ownerId || null;
+        try {
+          const { data: userData } = await supabase.auth.getUser();
+          if (userData?.user?.id) resolvedOwnerUid = userData.user.id;
+        } catch {}
+        if (resolvedOwnerUid) {
+          const { error: profileErr } = await (supabase.from('profiles') as any).upsert({
+            id: resolvedOwnerUid,
+            full_name: cleanOwnerName,
+            phone: shop.phone,
+          });
+          if (profileErr) {
+            throw new Error(profileErr.message || 'Failed to save owner profile on server');
+          }
+        }
+
+        const { error: memberErr } = await (supabase.from('shop_members') as any).upsert({
+          id: member.id,
+          shop_id: shop.id,
+          user_id: resolvedOwnerUid,
+          phone: shop.phone,
+          full_name: member.fullName,
+          role: 'Owner',
+          is_active: true,
+        });
+        if (memberErr) {
+          throw new Error(memberErr.message || 'Failed to register shop owner membership on server');
+        }
+      } else if (rpcData?.owner_user_id) {
+        member.userId = String(rpcData.owner_user_id);
+        await storage.setObject(LOCAL_MEMBER_KEY, member);
       }
 
       // Free subscription row is auto-created server-side by shops AFTER INSERT trigger.
