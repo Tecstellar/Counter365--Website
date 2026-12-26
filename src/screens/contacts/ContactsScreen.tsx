@@ -41,7 +41,8 @@ export const ContactsScreen: React.FC = () => {
   }, [shop?.id]);
 
   const filtered = customers.filter(c => {
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
     return c.name.toLowerCase().includes(q) || (c.phone && c.phone.includes(q));
   });
 

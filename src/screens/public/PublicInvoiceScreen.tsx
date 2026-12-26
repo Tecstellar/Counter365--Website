@@ -9,6 +9,7 @@ export const PublicInvoiceScreen: React.FC = () => {
   const { billId } = useParams<{ billId: string }>();
   const [searchParams] = useSearchParams();
   const shouldAutoPrint = searchParams.get('print') === 'true';
+  const receiptToken = (searchParams.get('t') || searchParams.get('token') || '').trim();
 
   const [bill, setBill] = useState<Bill | null>(null);
   const [shop, setShop] = useState<Shop | null>(null);
@@ -29,7 +30,7 @@ export const PublicInvoiceScreen: React.FC = () => {
       setError(null);
 
       try {
-        const result = await billingService.getPublicBill(billId);
+        const result = await billingService.getPublicBill(billId, receiptToken || null);
         if (!isMounted) return;
 
         if (result && result.bill) {
@@ -38,7 +39,7 @@ export const PublicInvoiceScreen: React.FC = () => {
             setShop(result.shop);
           }
         } else {
-          setError('Receipt not found. It may have been archived or removed.');
+          setError('Receipt not found or link token is missing/invalid.');
         }
       } catch (err: any) {
         if (!isMounted) return;
@@ -53,7 +54,7 @@ export const PublicInvoiceScreen: React.FC = () => {
     return () => {
       isMounted = false;
     };
-  }, [billId]);
+  }, [billId, receiptToken]);
 
   useEffect(() => {
     if (!loading && bill && shouldAutoPrint) {

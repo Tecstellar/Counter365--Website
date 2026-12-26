@@ -15,7 +15,32 @@ import { subscriptionService } from './subscriptionService';
 import { LOCAL_SHOP_KEY } from './authService';
 
 const BILLS_KEY_PREFIX = '@counterpro/bills_';
+const PENDING_SYNC_BILLS_PREFIX = '@counterpro/pending_bills_';
 const BILL_COUNT_KEY_PREFIX = '@counterpro/bill_count_';
+
+function isNonRetryableSupabaseError(err: any): boolean {
+  if (!err) return false;
+  const msg = String(err?.message || err || '').toLowerCase();
+  const code = String(err?.code || '');
+  return (
+    code === '42501' ||
+    code === '23505' ||
+    code === '23503' ||
+    code === '22P02' ||
+    code.startsWith('PGRST') ||
+    msg.includes('row-level security') ||
+    msg.includes('permission denied') ||
+    msg.includes('violates') ||
+    msg.includes('jwt') ||
+    msg.includes('unauthorized') ||
+    msg.includes('forbidden')
+  );
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isValidUUID(val?: string | null): boolean {
+  return typeof val === 'string' && UUID_REGEX.test(val);
+}
 
 export const billingService = {
   getStorageKey(shopId: string): string {
@@ -25,122 +50,174 @@ export const billingService = {
   async getTotalBillsCreated(shopId: string): Promise<number> {
     const key = `@counterpro/total_bills_created_${shopId}`;
     const local = await storage.getObject<number>(key, 0);
-    try {
-      const { data } = await (supabase.from('shops') as any)
-        .select('total_bills_created')
-        .eq('id', shopId)
-        .maybeSingle();
-      if (data && typeof data.total_bills_created === 'number') {
-        const val = Math.max(local, data.total_bills_created);
-        await storage.setObject(key, val);
+    if (isValidUUID(shopId)) {
+      try {
+        const [shopRes, headCountRes] = await Promise.all([
+          (supabase.from('shops') as any)
+            .select('total_bills_created')
+            .eq('id', shopId)
+            .maybeSingle(),
+          (supabase.from('bills') as any)
+            .select('id', { count: 'exact', head: true })
+            .eq('shop_id', shopId),
+        ]);
+        const shopTotal = Number(shopRes?.data?.total_bills_created || 0);
+        const exactCount = typeof headCountRes?.count === 'number' ? headCountRes.count : 0;
+        const remoteMax = Math.max(shopTotal, exactCount);
+        const val = Math.max(local, remoteMax);
+        if (val > local) {
+          await storage.setObject(key, val);
+        }
         return val;
-      }
-    } catch {}
+      } catch {}
+    }
     return local;
   },
 
   async getNextBillNumber(shopId: string, customPrefix?: string): Promise<string> {
-    const monthName = new Date().toLocaleDateString('en-US', { month: 'long', timeZone: 'Asia/Kolkata' });
+    const now = new Date();
+    const monthName = now.toLocaleDateString('en-US', { month: 'long', timeZone: 'Asia/Kolkata' });
     let prefix = customPrefix?.trim().toUpperCase();
+    let resetCycle: string = 'monthly';
 
-    // 1. If prefix not provided, fetch from shops table or local cache
-    if (!prefix) {
+    // 1. If prefix not provided, fetch from shops table
+    if (!prefix || isValidUUID(shopId)) {
       try {
         const { data: shopRow } = await (supabase.from('shops') as any)
-          .select('invoice_prefix, name')
+          .select('invoice_prefix, invoice_reset_cycle, name')
           .eq('id', shopId)
           .maybeSingle();
 
-        if (shopRow?.invoice_prefix) {
-          prefix = shopRow.invoice_prefix.trim().toUpperCase();
-        } else if (shopRow?.name) {
-          prefix = shopRow.name.trim().slice(0, 3).toUpperCase();
+        if (!prefix) {
+          if (shopRow?.invoice_prefix) {
+            prefix = shopRow.invoice_prefix.trim().toUpperCase();
+          } else if (shopRow?.name) {
+            prefix = shopRow.name.trim().slice(0, 3).toUpperCase();
+          }
+        }
+        if (shopRow?.invoice_reset_cycle) {
+          resetCycle = shopRow.invoice_reset_cycle;
         }
       } catch {}
     }
     if (!prefix) prefix = 'TTS';
 
-    const countKey = `${BILL_COUNT_KEY_PREFIX}${shopId}_${monthName.toLowerCase()}`;
-    let current = await storage.getObject<number>(countKey, 0);
-
-    // Try fetching max bill_number for this month from Supabase
-    try {
-      const { data } = await (supabase.from('bills') as any)
-        .select('bill_number')
-        .eq('shop_id', shopId)
-        .order('created_at', { ascending: false })
-        .limit(30);
-
-      if (data && data.length > 0) {
-        for (const row of data) {
-          const bNum = row.bill_number;
-          if (!bNum) continue;
-          // Match if this bill belongs to the current month e.g. TTS-November-001 or DTS-November-005
-          if (bNum.toLowerCase().includes(monthName.toLowerCase())) {
-            const match = bNum.match(/(\d+)$/);
-            if (match) {
-              const parsed = parseInt(match[1], 10);
-              if (!isNaN(parsed) && parsed > current) {
-                current = parsed;
-              }
-            }
-          }
+    // 2. Authoritative server sequence RPC (atomic, zero past-bill downloads)
+    if (isValidUUID(shopId)) {
+      try {
+        const { data: rpcData, error: rpcErr } = await (supabase.rpc as any)('next_shop_bill_number', {
+          p_shop_id: shopId,
+          p_prefix: prefix,
+          p_reset_cycle: resetCycle,
+          p_reference_at: now.toISOString(),
+        });
+        if (!rpcErr && rpcData?.success && rpcData?.bill_number) {
+          return String(rpcData.bill_number);
         }
-      }
-    } catch (err) {
-      console.warn('getNextBillNumber Supabase check notice:', err);
+      } catch {}
     }
 
+    const countKey = `${BILL_COUNT_KEY_PREFIX}${shopId}_${monthName.toLowerCase()}`;
+    const current = await storage.getObject<number>(countKey, 0);
     const next = current + 1;
     await storage.setObject(countKey, next);
+    if (isValidUUID(shopId)) {
+      const uniqueSuffix = Date.now().toString(36).slice(-4).toUpperCase();
+      return `${prefix}-${monthName}-L${next.toString().padStart(3, '0')}-${uniqueSuffix}`;
+    }
     return `${prefix}-${monthName}-${next.toString().padStart(3, '0')}`;
   },
 
-  async getBills(shopId: string): Promise<Bill[]> {
+  async getBills(
+    shopId: string,
+    options?: { days?: number; fromDate?: string; toDate?: string; pageSize?: number; includeAllDates?: boolean }
+  ): Promise<Bill[]> {
     const key = this.getStorageKey(shopId);
     const local = await storage.getObject<Bill[]>(key, []);
+    if (!isValidUUID(shopId)) return local;
 
     try {
-      const { data: billRows, error } = await (supabase.from('bills') as any)
-        .select('*')
-        .eq('shop_id', shopId)
-        .order('created_at', { ascending: false })
-        .limit(300);
+      const pageSize = Math.max(50, Math.min(options?.pageSize || 200, 500));
+      const daysWindow = options?.days ?? 90;
+      const fromIso =
+        options?.includeAllDates
+          ? null
+          : options?.fromDate || new Date(Date.now() - daysWindow * 24 * 60 * 60 * 1000).toISOString();
+      const toIso = options?.toDate || null;
 
-      let allBillRows: any[] = (!error && billRows) ? [...billRows] : [];
+      const allBillRows: any[] = [];
+      const seenBillIds = new Set<string>();
+      let offset = 0;
+      const MAX_PAGES = 25;
 
-      // Guarantee all open pending bills across all dates are retrieved
-      try {
-        const { data: openPendingRows } = await (supabase.from('bills') as any)
+      for (let page = 0; page < MAX_PAGES; page++) {
+        let query = (supabase.from('bills') as any)
           .select('*')
           .eq('shop_id', shopId)
-          .or('pending_amount.gt.0,payment_mode.eq.Pending,payment_mode.eq.Partial Pay')
-          .neq('status', 'deleted');
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: false })
+          .range(offset, offset + pageSize - 1);
 
-        if (openPendingRows && openPendingRows.length > 0) {
-          const existingIds = new Set(allBillRows.map((r: any) => r.id));
-          openPendingRows.forEach((pr: any) => {
-            if (!existingIds.has(pr.id)) {
-              allBillRows.push(pr);
-              existingIds.add(pr.id);
-            }
-          });
+        if (fromIso) query = query.gte('created_at', fromIso);
+        if (toIso) query = query.lte('created_at', toIso);
+
+        const { data: batch, error } = await query;
+        if (error) throw error;
+        if (!Array.isArray(batch) || batch.length === 0) break;
+        batch.forEach((row: any) => {
+          if (row?.id && !seenBillIds.has(row.id)) {
+            seenBillIds.add(row.id);
+            allBillRows.push(row);
+          }
+        });
+        if (batch.length < pageSize) break;
+        offset += pageSize;
+      }
+
+      // Guarantee all open pending bills across all dates are retrieved via .range() paging
+      if (fromIso) {
+        try {
+          let pendOffset = 0;
+          for (let page = 0; page < 10; page++) {
+            const { data: openPendingRows, error: pendErr } = await (supabase.from('bills') as any)
+              .select('*')
+              .eq('shop_id', shopId)
+              .or('pending_amount.gt.0,payment_mode.eq.Pending,payment_mode.eq.Partial Pay')
+              .neq('status', 'deleted')
+              .order('created_at', { ascending: false })
+              .order('id', { ascending: false })
+              .range(pendOffset, pendOffset + pageSize - 1);
+
+            if (pendErr || !Array.isArray(openPendingRows) || openPendingRows.length === 0) break;
+            openPendingRows.forEach((pr: any) => {
+              if (pr?.id && !seenBillIds.has(pr.id)) {
+                allBillRows.push(pr);
+                seenBillIds.add(pr.id);
+              }
+            });
+            if (openPendingRows.length < pageSize) break;
+            pendOffset += pageSize;
+          }
+        } catch (errPending) {
+          console.warn('Notice fetching older pending bills:', errPending);
         }
-      } catch (errPending) {
-        console.warn('Notice fetching older pending bills:', errPending);
       }
 
       if (allBillRows.length > 0) {
-        // Fetch items for recent bills
         const billIds = allBillRows.map((b: any) => b.id);
-        let itemsMap: Record<string, BillItemRecord[]> = {};
+        const itemsMap: Record<string, BillItemRecord[]> = {};
 
-        if (billIds.length > 0) {
-          const { data: itemRows } = await (supabase.from('bill_items') as any)
-            .select('*')
-            .in('bill_id', billIds);
+        for (let i = 0; i < billIds.length; i += 100) {
+          const chunkIds = billIds.slice(i, i + 100);
+          let itemOffset = 0;
+          for (let page = 0; page < 10; page++) {
+            const { data: itemRows, error: itemErr } = await (supabase.from('bill_items') as any)
+              .select('*')
+              .in('bill_id', chunkIds)
+              .order('id', { ascending: true })
+              .range(itemOffset, itemOffset + 999);
 
-          if (itemRows) {
+            if (itemErr || !Array.isArray(itemRows) || itemRows.length === 0) break;
             itemRows.forEach((it: any) => {
               if (!itemsMap[it.bill_id]) itemsMap[it.bill_id] = [];
               itemsMap[it.bill_id].push({
@@ -153,6 +230,8 @@ export const billingService = {
                 lineTotal: Number(it.line_total) || 0,
               });
             });
+            if (itemRows.length < 1000) break;
+            itemOffset += 1000;
           }
         }
 
@@ -188,6 +267,8 @@ export const billingService = {
             gpayAmount: b.gpay_amount ? Number(b.gpay_amount) : undefined,
             paymentMode: b.payment_mode || 'Cash',
             clientOperationId: b.client_operation_id,
+            receiptPath: b.receipt_path || null,
+            receiptToken: b.receipt_token || null,
             items: itemsMap[b.id] || [],
             createdAt: b.created_at,
             completedAt: b.completed_at || b.created_at,
@@ -215,8 +296,12 @@ export const billingService = {
           };
         });
 
-        await storage.setObject(key, remoteBills);
-        return remoteBills;
+        const pendingQueueIds = await storage.getObject<string[]>(`${PENDING_SYNC_BILLS_PREFIX}${shopId}`, []);
+        const remoteIdSet = new Set(remoteBills.map(b => b.id));
+        const unsyncedLocal = local.filter(lb => pendingQueueIds.includes(lb.id) && !remoteIdSet.has(lb.id));
+        const merged = [...unsyncedLocal, ...remoteBills];
+        await storage.setObject(key, merged);
+        return merged;
       }
     } catch (err) {
       console.warn('getBills remote fetch notice:', err);
@@ -229,68 +314,26 @@ export const billingService = {
    * Authoritative public bill & shop resolver for WhatsApp shared links (/b/:billId).
    * Dynamically reflects updates/edits immediately.
    */
-  async getPublicBill(billIdentifier: string): Promise<{
+  async getPublicBill(billIdentifier: string, receiptToken?: string | null): Promise<{
     bill: Bill;
     shop: Shop | null;
   } | null> {
     if (!billIdentifier) return null;
     const cleanId = billIdentifier.trim();
+    const cleanToken = (receiptToken || '').trim();
 
     try {
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanId);
-      let billData: any = null;
+      const { data: rpcData, error: rpcError } = await (supabase.rpc as any)('get_public_receipt', {
+        p_bill_id: cleanId,
+        p_token: cleanToken || null,
+      });
 
-      // 1. Try finding by UUID
-      if (isUuid) {
-        const { data, error } = await (supabase.from('bills') as any)
-          .select('*')
-          .eq('id', cleanId)
-          .maybeSingle();
-        if (!error && data) billData = data;
-      }
+      if (!rpcError && rpcData && rpcData.bill) {
+        const billData = rpcData.bill;
+        const sData = rpcData.shop;
+        const itemRows = Array.isArray(rpcData.items) ? rpcData.items : [];
 
-      // 2. Try finding by exact bill_number
-      if (!billData) {
-        const { data, error } = await (supabase.from('bills') as any)
-          .select('*')
-          .eq('bill_number', cleanId)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (!error && data) billData = data;
-      }
-
-      // 3. Try with or without '#' prefix
-      if (!billData) {
-        const altNumber = cleanId.startsWith('#') ? cleanId.replace(/^#/, '') : `#${cleanId}`;
-        const { data, error } = await (supabase.from('bills') as any)
-          .select('*')
-          .eq('bill_number', altNumber)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (!error && data) billData = data;
-      }
-
-      // 4. Try ilike match if still not found
-      if (!billData && cleanId.length >= 3) {
-        const { data, error } = await (supabase.from('bills') as any)
-          .select('*')
-          .ilike('bill_number', `%${cleanId}%`)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-        if (!error && data) billData = data;
-      }
-
-      if (billData) {
-        // Fetch items directly from bill_items (guaranteeing edited items show)
-        const { data: itemRows } = await (supabase.from('bill_items') as any)
-          .select('*')
-          .eq('bill_id', billData.id)
-          .order('created_at', { ascending: true });
-
-        const items: BillItemRecord[] = (itemRows || []).map((it: any) => ({
+        const items: BillItemRecord[] = itemRows.map((it: any) => ({
           id: it.id,
           menuItemId: it.menu_item_id,
           itemName: it.item_name,
@@ -300,50 +343,42 @@ export const billingService = {
           lineTotal: Number(it.line_total) || 0,
         }));
 
-        // Fetch shop details
         let shopObj: Shop | null = null;
-        if (billData.shop_id) {
-          const { data: sData } = await (supabase.from('shops') as any)
-            .select('*')
-            .eq('id', billData.shop_id)
-            .maybeSingle();
-
-          if (sData) {
-            shopObj = {
-              id: sData.id,
-              name: sData.name,
-              shopType: sData.shop_type,
-              phone: sData.phone,
-              email: sData.email,
-              address: sData.address || '',
-              city: sData.city || '',
-              state: sData.state || 'Tamil Nadu',
-              country: sData.country || 'India',
-              pincode: sData.pincode || '',
-              latitude: sData.latitude,
-              longitude: sData.longitude,
-              logoUrl: sData.logo_url,
-              currencyCode: sData.currency_code || 'INR',
-              timezone: sData.timezone || 'Asia/Kolkata',
-              gstEnabled: sData.gst_enabled ?? false,
-              gstRate: sData.gst_rate ?? 5,
-              gstNumber: sData.gst_number,
-              roundOffEnabled: sData.round_off_enabled ?? true,
-              dailyBackupEnabled: sData.daily_backup_enabled ?? true,
-              printerEnabled: sData.printer_enabled ?? false,
-              printerName: sData.printer_name,
-              tableManagementEnabled: sData.table_management_enabled ?? false,
-              tableCount: sData.table_count ?? 6,
-              ownerName: sData.owner_name,
-              invoicePrefix: sData.invoice_prefix,
-              invoiceResetCycle: sData.invoice_reset_cycle,
-              totalBillsCreated: sData.total_bills_created ?? 0,
-              upiId: sData.upi_id,
-              isActive: sData.is_active ?? true,
-              createdAt: sData.created_at,
-              updatedAt: sData.updated_at,
-            };
-          }
+        if (sData) {
+          shopObj = {
+            id: sData.id,
+            name: sData.name,
+            shopType: sData.shop_type,
+            phone: sData.phone,
+            email: sData.email,
+            address: sData.address || '',
+            city: sData.city || '',
+            state: sData.state || 'Tamil Nadu',
+            country: sData.country || 'India',
+            pincode: sData.pincode || '',
+            latitude: sData.latitude,
+            longitude: sData.longitude,
+            logoUrl: sData.logo_url,
+            currencyCode: sData.currency_code || 'INR',
+            timezone: sData.timezone || 'Asia/Kolkata',
+            gstEnabled: sData.gst_enabled ?? false,
+            gstRate: sData.gst_rate ?? 5,
+            gstNumber: sData.gst_number,
+            roundOffEnabled: sData.round_off_enabled ?? true,
+            dailyBackupEnabled: sData.daily_backup_enabled ?? true,
+            printerEnabled: sData.printer_enabled ?? false,
+            printerName: sData.printer_name,
+            tableManagementEnabled: sData.table_management_enabled ?? false,
+            tableCount: sData.table_count ?? 6,
+            ownerName: sData.owner_name,
+            invoicePrefix: sData.invoice_prefix,
+            invoiceResetCycle: sData.invoice_reset_cycle,
+            totalBillsCreated: sData.total_bills_created ?? 0,
+            upiId: sData.upi_id,
+            isActive: sData.is_active ?? true,
+            createdAt: sData.created_at,
+            updatedAt: sData.updated_at,
+          };
         }
 
         const bill: Bill = {
@@ -433,6 +468,9 @@ export const billingService = {
     const totalCreatedCount = await this.getTotalBillsCreated(params.shopId);
     const { statusInfo } = await subscriptionService.getShopSubscription(params.shopId, null, totalCreatedCount);
 
+    if (statusInfo.isPaidExpired && !statusInfo.isPaidActive) {
+      throw new Error('Your Counter365 Pro plan has expired. Please renew to continue billing.');
+    }
     if (statusInfo.billLimitReached && !statusInfo.isPaidActive) {
       throw new Error('Free tier limit of 100 bills reached. Please upgrade to Pro to continue billing.');
     }
@@ -528,6 +566,7 @@ export const billingService = {
       gpayAmount: params.paymentMode === 'Cash + GPay' ? gpayAmount : undefined,
       paymentMode: params.paymentMode,
       clientOperationId: generateUUID(),
+      receiptToken: generateUUID().replace(/-/g, '') + generateUUID().replace(/-/g, '').slice(0, 8),
       items: params.cart.map(c => ({
         id: generateUUID(),
         menuItemId: c.itemId,
@@ -557,156 +596,170 @@ export const billingService = {
     const updated = [bill, ...existing];
     await storage.setObject(this.getStorageKey(params.shopId), updated);
 
-    // Cloud persistence
-    await this.persistBillToCloud(bill, params.paymentMode, cashAmount, gpayAmount);
+    // Cloud persistence: roll back optimistic write and throw if server rejects (e.g. RLS/auth error)
+    try {
+      await this.persistBillToCloud(bill, params.paymentMode, cashAmount, gpayAmount);
+    } catch (persistErr: any) {
+      if (isNonRetryableSupabaseError(persistErr)) {
+        const rolledBack = existing.filter(b => b.id !== bill.id);
+        await storage.setObject(this.getStorageKey(params.shopId), rolledBack);
+        throw persistErr;
+      }
+      const pendingKey = `${PENDING_SYNC_BILLS_PREFIX}${params.shopId}`;
+      const pendingIds = await storage.getObject<string[]>(pendingKey, []);
+      if (!pendingIds.includes(bill.id)) {
+        await storage.setObject(pendingKey, [...pendingIds, bill.id]);
+      }
+    }
 
     return { bill, isDuplicate: false };
   },
 
   async persistBillToCloud(bill: Bill, paymentMode: PaymentMethod, cashAmount?: number, gpayAmount?: number): Promise<void> {
-    try {
-      // 1. Insert into bills table
-      const { error: billErr } = await (supabase.from('bills') as any).insert({
-        id: bill.id,
+    // 1. Insert into bills table (gracefully fallback if 0037 receipt_token column isn't migrated yet)
+    const billInsertPayload: Record<string, any> = {
+      id: bill.id,
+      shop_id: bill.shopId,
+      bill_number: bill.billNumber,
+      customer_id: bill.customerId || null,
+      customer_name: bill.customerName || null,
+      customer_phone: bill.customerPhone || null,
+      table_number: bill.tableNumber || null,
+      status: bill.status,
+      subtotal: bill.subtotal,
+      discount_type: bill.discountType || null,
+      discount_value: bill.discountValue || 0,
+      discount_amount: bill.discountAmount || 0,
+      gst_rate: bill.gstRate,
+      gst_amount: bill.gstAmount,
+      total_amount: bill.totalAmount,
+      paid_amount: bill.paidAmount,
+      pending_amount: bill.pendingAmount,
+      cash_amount: paymentMode === 'Cash + GPay' ? cashAmount : null,
+      gpay_amount: paymentMode === 'Cash + GPay' ? gpayAmount : null,
+      payment_mode: bill.paymentMode,
+      client_operation_id: bill.clientOperationId,
+      receipt_token: bill.receiptToken || null,
+      created_by_name: bill.createdByName,
+      created_by_role: bill.createdByRole,
+      created_at: bill.createdAt,
+      completed_at: bill.completedAt,
+    };
+
+    let { error: billErr } = await (supabase.from('bills') as any).insert(billInsertPayload);
+    if (billErr && billErr.message && billErr.message.includes('receipt_token')) {
+      const { receipt_token: _ignoredToken, ...payloadWithoutToken } = billInsertPayload;
+      const retryRes = await (supabase.from('bills') as any).insert(payloadWithoutToken);
+      billErr = retryRes.error;
+    }
+
+    if (billErr) {
+      throw new Error(billErr.message || 'Failed to save bill on server');
+    }
+
+    // 2. Insert items
+    if (bill.items && bill.items.length > 0) {
+      const itemRows = bill.items.map(it => ({
+        id: it.id || generateUUID(),
         shop_id: bill.shopId,
-        bill_number: bill.billNumber,
-        customer_id: bill.customerId || null,
-        customer_name: bill.customerName || null,
-        customer_phone: bill.customerPhone || null,
-        table_number: bill.tableNumber || null,
-        status: bill.status,
-        subtotal: bill.subtotal,
-        discount_type: bill.discountType || null,
-        discount_value: bill.discountValue || 0,
-        discount_amount: bill.discountAmount || 0,
-        gst_rate: bill.gstRate,
-        gst_amount: bill.gstAmount,
-        total_amount: bill.totalAmount,
-        paid_amount: bill.paidAmount,
-        pending_amount: bill.pendingAmount,
-        cash_amount: paymentMode === 'Cash + GPay' ? cashAmount : null,
-        gpay_amount: paymentMode === 'Cash + GPay' ? gpayAmount : null,
-        payment_mode: bill.paymentMode,
-        client_operation_id: bill.clientOperationId,
-        created_by_name: bill.createdByName,
-        created_by_role: bill.createdByRole,
+        bill_id: bill.id,
+        menu_item_id: it.menuItemId || null,
+        item_name: it.itemName,
+        quantity: it.quantity,
+        unit_price: it.unitPrice,
+        line_total: it.lineTotal,
+        is_half: it.isHalf ?? false,
         created_at: bill.createdAt,
-        completed_at: bill.completedAt,
+      }));
+
+      const { error: itemErr } = await (supabase.from('bill_items') as any).insert(itemRows);
+      if (itemErr) {
+        throw new Error(itemErr.message || 'Failed to save bill items on server');
+      }
+    }
+
+    // 3. Insert payment ledger entry if paid amount > 0
+    if (bill.paidAmount > 0) {
+      const { error: payErr } = await (supabase.from('payments') as any).insert({
+        id: generateUUID(),
+        shop_id: bill.shopId,
+        bill_id: bill.id,
+        payment_mode: bill.paymentMode,
+        amount: bill.paidAmount,
+        status: 'successful',
+        paid_at: bill.createdAt,
+        created_at: bill.createdAt,
       });
+      if (payErr) {
+        console.warn('Payment insert error:', payErr.message);
+      }
+    }
 
-      if (billErr) {
-        console.warn('Bill insert error:', billErr.message);
+    // 4. Insert pending_payments entry if pending amount > 0
+    if (bill.pendingAmount > 0) {
+      const { error: penErr } = await (supabase.from('pending_payments') as any).insert({
+        id: generateUUID(),
+        shop_id: bill.shopId,
+        bill_id: bill.id,
+        customer_id: bill.customerId || null,
+        customer_name: bill.customerName || 'Valued Customer',
+        customer_phone: bill.customerPhone || null,
+        amount_due: bill.pendingAmount,
+        amount_paid: 0,
+        status: 'open',
+        notes: null,
+        created_at: bill.createdAt,
+        updated_at: bill.createdAt,
+      });
+      if (penErr) {
+        console.warn('Pending payment insert error:', penErr.message);
+      }
+    }
+
+    // 5. Update customer balance if pending
+    if (bill.pendingAmount > 0 && (bill.customerPhone || bill.customerName)) {
+      const custKey = `@counterpro/customers_${bill.shopId}`;
+      const customers = await storage.getObject<CustomerRecord[]>(custKey, []);
+      const cleanPhone = bill.customerPhone?.slice(-10);
+
+      let cust = customers.find(c =>
+        (cleanPhone && c.phone && c.phone.slice(-10) === cleanPhone) ||
+        (bill.customerName && c.name.toLowerCase() === bill.customerName.toLowerCase())
+      );
+
+      if (cust) {
+        cust.totalBills = (cust.totalBills || 0) + 1;
+        cust.pendingBalance = (cust.pendingBalance || 0) + bill.pendingAmount;
+        cust.statusTag = 'Pending';
+      } else {
+        cust = {
+          id: bill.customerId || generateUUID(),
+          shopId: bill.shopId,
+          name: bill.customerName || 'Customer',
+          phone: cleanPhone || null,
+          totalBills: 1,
+          pendingBalance: bill.pendingAmount,
+          statusTag: 'Pending',
+          isActive: true,
+        };
+        customers.push(cust);
       }
 
-      // 2. Insert items
-      if (bill.items && bill.items.length > 0) {
-        const itemRows = bill.items.map(it => ({
-          id: it.id || generateUUID(),
-          shop_id: bill.shopId,
-          bill_id: bill.id,
-          menu_item_id: it.menuItemId || null,
-          item_name: it.itemName,
-          quantity: it.quantity,
-          unit_price: it.unitPrice,
-          line_total: it.lineTotal,
-          is_half: it.isHalf ?? false,
-          created_at: bill.createdAt,
-        }));
+      await storage.setObject(custKey, customers);
 
-        const { error: itemErr } = await (supabase.from('bill_items') as any).insert(itemRows);
-        if (itemErr) {
-          console.warn('Bill items insert error:', itemErr.message);
-        }
+      const { error: cErr } = await (supabase.from('customers') as any).upsert({
+        id: cust.id,
+        shop_id: cust.shopId,
+        name: cust.name,
+        phone: cust.phone,
+        total_bills: cust.totalBills,
+        pending_balance: cust.pendingBalance,
+        status_tag: cust.statusTag,
+        is_active: true,
+      });
+      if (cErr) {
+        console.warn('Customer update error:', cErr.message);
       }
-
-      // 3. Insert payment ledger entry if paid amount > 0
-      if (bill.paidAmount > 0) {
-        try {
-          await (supabase.from('payments') as any).insert({
-            id: generateUUID(),
-            shop_id: bill.shopId,
-            bill_id: bill.id,
-            payment_mode: bill.paymentMode,
-            amount: bill.paidAmount,
-            status: 'successful',
-            paid_at: bill.createdAt,
-            created_at: bill.createdAt,
-          });
-        } catch (payErr) {
-          console.warn('Payment insert error:', payErr);
-        }
-      }
-
-      // 4. Insert pending_payments entry if pending amount > 0
-      if (bill.pendingAmount > 0) {
-        try {
-          await (supabase.from('pending_payments') as any).insert({
-            id: generateUUID(),
-            shop_id: bill.shopId,
-            bill_id: bill.id,
-            customer_id: bill.customerId || null,
-            customer_name: bill.customerName || 'Valued Customer',
-            customer_phone: bill.customerPhone || null,
-            amount_due: bill.pendingAmount,
-            amount_paid: 0,
-            status: 'open',
-            notes: null,
-            created_at: bill.createdAt,
-            updated_at: bill.createdAt,
-          });
-        } catch (penErr) {
-          console.warn('Pending payment insert error:', penErr);
-        }
-      }
-
-      // 5. Update customer balance if pending
-      if (bill.pendingAmount > 0 && (bill.customerPhone || bill.customerName)) {
-        try {
-          const custKey = `@counterpro/customers_${bill.shopId}`;
-          const customers = await storage.getObject<CustomerRecord[]>(custKey, []);
-          const cleanPhone = bill.customerPhone?.slice(-10);
-
-          let cust = customers.find(c =>
-            (cleanPhone && c.phone && c.phone.slice(-10) === cleanPhone) ||
-            (bill.customerName && c.name.toLowerCase() === bill.customerName.toLowerCase())
-          );
-
-          if (cust) {
-            cust.totalBills = (cust.totalBills || 0) + 1;
-            cust.pendingBalance = (cust.pendingBalance || 0) + bill.pendingAmount;
-            cust.statusTag = 'Pending';
-          } else {
-            cust = {
-              id: bill.customerId || generateUUID(),
-              shopId: bill.shopId,
-              name: bill.customerName || 'Customer',
-              phone: cleanPhone || null,
-              totalBills: 1,
-              pendingBalance: bill.pendingAmount,
-              statusTag: 'Pending',
-              isActive: true,
-            };
-            customers.push(cust);
-          }
-
-          await storage.setObject(custKey, customers);
-
-          await (supabase.from('customers') as any).upsert({
-            id: cust.id,
-            shop_id: cust.shopId,
-            name: cust.name,
-            phone: cust.phone,
-            total_bills: cust.totalBills,
-            pending_balance: cust.pendingBalance,
-            status_tag: cust.statusTag,
-            is_active: true,
-          });
-        } catch (cErr) {
-          console.warn('Customer update error:', cErr);
-        }
-      }
-    } catch (err) {
-      console.warn('persistBillToCloud exception:', err);
     }
   },
 
@@ -726,7 +779,7 @@ export const billingService = {
     }
 
     try {
-      await (supabase.from('bills') as any)
+      const { error: cancelErr } = await (supabase.from('bills') as any)
         .update({
           status: 'cancelled',
           is_cancelled: true,
@@ -734,8 +787,12 @@ export const billingService = {
           updated_at: new Date().toISOString(),
         })
         .eq('id', billId);
-    } catch (err) {
+      if (cancelErr) {
+        throw new Error(cancelErr.message || 'Failed to cancel bill on server');
+      }
+    } catch (err: any) {
       console.warn('cancelBill remote update error:', err);
+      throw err instanceof Error ? err : new Error(err?.message || 'Failed to cancel bill');
     }
   },
 

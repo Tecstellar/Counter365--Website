@@ -3,6 +3,10 @@ import { storage } from '../lib/storage';
 import { ExpenseRecord } from '../types/models';
 import { generateUUID } from '../lib/uuid';
 
+function getTodayISTDateStr(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
 const EXPENSES_KEY_PREFIX = '@counterpro/expenses_';
 
 export const EXPENSE_CATEGORIES = [
@@ -76,7 +80,7 @@ export const expenseService = {
       amount: Math.round(params.amount),
       category: params.category || 'Other Expenses',
       paymentMode: params.paymentMode || 'Cash',
-      expenseDate: params.expenseDate || new Date().toISOString().split('T')[0],
+      expenseDate: params.expenseDate || getTodayISTDateStr(),
       createdByName: params.creator?.name || 'Owner',
       createdByRole: params.creator?.role || 'Owner',
       createdById: params.creator?.id || null,
@@ -86,22 +90,22 @@ export const expenseService = {
     expenses.unshift(newExpense);
     await storage.setObject(key, expenses);
 
-    try {
-      await (supabase.from('expenses') as any).insert({
-        id: newExpense.id,
-        shop_id: shopId,
-        title: newExpense.description,
-        description: newExpense.description,
-        amount: newExpense.amount,
-        category: newExpense.category,
-        payment_mode: newExpense.paymentMode,
-        expense_date: newExpense.expenseDate,
-        created_by_name: newExpense.createdByName,
-        created_by_role: newExpense.createdByRole,
-        created_at: newExpense.createdAt,
-      });
-    } catch (err) {
-      console.warn('addExpense remote error:', err);
+    const { error } = await (supabase.from('expenses') as any).insert({
+      id: newExpense.id,
+      shop_id: shopId,
+      title: newExpense.description,
+      description: newExpense.description,
+      amount: newExpense.amount,
+      category: newExpense.category,
+      payment_mode: newExpense.paymentMode,
+      expense_date: newExpense.expenseDate,
+      created_by_name: newExpense.createdByName,
+      created_by_role: newExpense.createdByRole,
+      created_at: newExpense.createdAt,
+    });
+    if (error) {
+      await storage.setObject(key, expenses.filter(e => e.id !== newExpense.id));
+      throw new Error(error.message || 'Failed to save expense on server');
     }
 
     return newExpense;
@@ -113,10 +117,13 @@ export const expenseService = {
     const updated = expenses.filter(e => e.id !== expenseId);
     await storage.setObject(key, updated);
 
-    try {
-      await (supabase.from('expenses') as any).delete().eq('id', expenseId);
-    } catch (err) {
-      console.warn('deleteExpense remote error:', err);
+    const { error } = await (supabase.from('expenses') as any)
+      .delete()
+      .eq('id', expenseId)
+      .eq('shop_id', shopId);
+    if (error) {
+      await storage.setObject(key, expenses);
+      throw new Error(error.message || 'Failed to delete expense on server');
     }
   },
 

@@ -17,7 +17,7 @@ import {
 import { useShop } from '../context/ShopContext';
 import { useAuth } from '../context/AuthContext';
 import { ShopType } from '../types/models';
-import { twoFactorService, DEMO_REVIEW_PHONE, DEMO_REVIEW_OTP } from '../services/twoFactorService';
+import { twoFactorService } from '../services/twoFactorService';
 import confetti from 'canvas-confetti';
 
 const INDIAN_STATES = [
@@ -139,11 +139,7 @@ export const RegisterScreen: React.FC = () => {
 
     if (res.success) {
       setIsOtpSent(true);
-      if (clean === DEMO_REVIEW_PHONE) {
-        setSuccessNotice(`Demo OTP active: Use ${DEMO_REVIEW_OTP}`);
-      } else {
-        setSuccessNotice('6-digit OTP code sent via SMS.');
-      }
+      setSuccessNotice(res.message || '6-digit OTP code sent via SMS.');
     } else {
       setErrorMsg(res.error || 'Failed to send OTP code.');
     }

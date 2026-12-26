@@ -147,29 +147,25 @@ export const staffService = {
       throw new Error('Please enter a valid 10-digit mobile number.');
     }
 
-    // 1. Check if profile exists for this phone; if not, create one
-    let targetUserId = generateUUID();
+    // 1. Check if profile exists for this phone (nullable user_id links cleanly on first OTP login)
+    let resolvedProfileId: string | null = null;
     const { data: existingProfile } = await (supabase.from('profiles') as any)
       .select('id')
       .eq('phone', cleanDigits)
       .maybeSingle();
 
     if (existingProfile?.id) {
-      targetUserId = existingProfile.id;
-    } else {
-      await (supabase.from('profiles') as any).insert({
-        id: targetUserId,
-        full_name: fullName.trim(),
-        phone: cleanDigits,
-      });
+      resolvedProfileId = existingProfile.id;
     }
 
     // 2. Check if already a member of this shop (by phone or user_id)
-    const { data: existingMember } = await (supabase.from('shop_members') as any)
+    let existingMemberQuery = (supabase.from('shop_members') as any)
       .select('id, is_active')
-      .eq('shop_id', shopId)
-      .or(`phone.eq.${cleanDigits},user_id.eq.${targetUserId}`)
-      .maybeSingle();
+      .eq('shop_id', shopId);
+    existingMemberQuery = resolvedProfileId
+      ? existingMemberQuery.or(`phone.eq.${cleanDigits},user_id.eq.${resolvedProfileId}`)
+      : existingMemberQuery.eq('phone', cleanDigits);
+    const { data: existingMember } = await existingMemberQuery.maybeSingle();
 
     if (existingMember) {
       if (existingMember.is_active === false) {
@@ -199,7 +195,7 @@ export const staffService = {
         return {
           id: existingMember.id,
           shopId,
-          userId: targetUserId,
+          userId: resolvedProfileId || existingMember.id,
           fullName: fullName.trim(),
           phone: cleanDigits,
           role,
@@ -215,7 +211,7 @@ export const staffService = {
     const { error: insertError } = await (supabase.from('shop_members') as any).insert({
       id: newMemberId,
       shop_id: shopId,
-      user_id: targetUserId,
+      user_id: resolvedProfileId,
       full_name: fullName.trim(),
       phone: cleanDigits,
       role,
@@ -241,7 +237,7 @@ export const staffService = {
     return {
       id: newMemberId,
       shopId,
-      userId: targetUserId,
+      userId: resolvedProfileId || newMemberId,
       fullName: fullName.trim(),
       phone: cleanDigits,
       role,

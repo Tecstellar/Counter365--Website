@@ -186,6 +186,8 @@ export const DashboardApp: React.FC = () => {
   const [editShopCity, setEditShopCity] = useState<string>('');
   const [editOwnerName, setEditOwnerName] = useState<string>('');
   const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const isSubmittingBillRef = useRef<boolean>(false);
+  const [isSavingBill, setIsSavingBill] = useState<boolean>(false);
 
   // Users & Staff State
   const [staffList, setStaffList] = useState<ShopMember[]>([]);
@@ -352,8 +354,21 @@ Generated via Counter365 Cloud POS`;
     if (!shop?.id) return;
     if (!silent) setIsRefreshing(true);
     try {
+      const nowMs = Date.now();
+      let fromTime = nowMs - 90 * 24 * 60 * 60 * 1000;
+      const reportMonthStart = new Date(reportDate.getFullYear(), reportDate.getMonth(), 1).getTime() - 12 * 3600 * 1000;
+      if (!isNaN(reportMonthStart)) fromTime = Math.min(fromTime, reportMonthStart);
+      if (chartPeriod === 'yearly') {
+        const yearStart = new Date(new Date().getFullYear(), 0, 1).getTime() - 12 * 3600 * 1000;
+        fromTime = Math.min(fromTime, yearStart);
+      } else if (chartPeriod === 'custom' && customStartDate) {
+        const customMs = new Date(`${customStartDate}T00:00:00+05:30`).getTime();
+        if (!isNaN(customMs)) fromTime = Math.min(fromTime, customMs);
+      }
+      const fromDateIso = new Date(fromTime).toISOString();
+
       const [bList, mList, eList, cList, catList, vList, staff] = await Promise.all([
-        billingService.getBills(shop.id),
+        billingService.getBills(shop.id, { fromDate: fromDateIso }),
         menuService.getMenuItems(shop.id, (shop.shopType as any) || 'Tea Shop'),
         expenseService.getExpenses(shop.id),
         contactService.getCustomers(shop.id),
@@ -383,7 +398,7 @@ Generated via Counter365 Cloud POS`;
         setTimeout(() => setIsRefreshing(false), 350);
       }
     }
-  }, [shop?.id, shop?.shopType]);
+  }, [shop?.id, shop?.shopType, reportDate, chartPeriod, customStartDate]);
 
   // Initial Data Load & Continuous Multi-Device Realtime Auto-Sync
   useEffect(() => {
@@ -1197,27 +1212,70 @@ Generated via Counter365 Cloud POS`;
 
   // Comprehensive Monthly & Day-wise Analytics Memo (Starts from registration date)
   const monthlyStats = useMemo(() => {
+    const istFmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' });
+    const toIstDateStr = (val: string | undefined | null): string => {
+      if (!val) return '';
+      const trimmed = String(val).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+      const d = new Date(trimmed);
+      return isNaN(d.getTime()) ? '' : istFmt.format(d);
+    };
+
     const mBills = bills.filter(
-      (b) => b.status !== 'deleted' && (b.createdAt || '').startsWith(reportMonthKey)
+      (b) =>
+        b.status !== 'deleted' &&
+        !b.isDeleted &&
+        b.status !== 'cancelled' &&
+        !b.isCancelled &&
+        (toIstDateStr(b.createdAt).startsWith(reportMonthKey) ||
+          (b.collections || []).some((c) => toIstDateStr(c.paidAt).startsWith(reportMonthKey)))
     );
-    const mExp = expenses.filter((e) => (e.expenseDate || e.createdAt || '').startsWith(reportMonthKey));
+    const mExp = expenses.filter((e) => toIstDateStr(e.expenseDate || e.createdAt).startsWith(reportMonthKey));
 
     let cash = 0;
     let upi = 0;
     let pending = 0;
 
-    mBills.forEach((b) => {
-      const amt = Number(b.totalAmount) || 0;
-      const pend = Number(b.pendingAmount) || 0;
-      const paid = Number(b.paidAmount) || 0;
-
-      if (b.paymentMode === 'Pending' || pend > 0) {
-        pending += pend;
-        if (paid > 0) cash += paid;
-      } else if (b.paymentMode === 'GPay') {
-        upi += amt;
+    const addSplit = (b: Bill, amt: number, mode?: string) => {
+      if (amt <= 0) return;
+      if (mode === 'GPay' || mode === 'UPI') upi += amt;
+      else if (mode === 'Cash + GPay' && (b.cashAmount !== undefined || b.gpayAmount !== undefined)) {
+        const splitTotal = (b.cashAmount || 0) + (b.gpayAmount || 0);
+        if (splitTotal > 0) {
+          const cPart = Math.round(amt * ((b.cashAmount || 0) / splitTotal) * 100) / 100;
+          cash += cPart;
+          upi += Math.round((amt - cPart) * 100) / 100;
+        } else {
+          cash += amt;
+        }
       } else {
         cash += amt;
+      }
+    };
+
+    mBills.forEach((b) => {
+      const createdInMonth = toIstDateStr(b.createdAt).startsWith(reportMonthKey);
+      const cols = b.collections || [];
+      if (cols.length > 0) {
+        cols.forEach((c) => {
+          if (toIstDateStr(c.paidAt).startsWith(reportMonthKey)) {
+            addSplit(b, Number(c.amount) || 0, c.paymentMode);
+          }
+        });
+        const colSum = cols.reduce((s, c) => s + (Number(c.amount) || 0), 0);
+        const upfrontPaid = Math.max(0, Math.round(((Number(b.paidAmount) || 0) - colSum) * 100) / 100);
+        if (upfrontPaid > 0 && createdInMonth) {
+          addSplit(b, upfrontPaid, b.paymentMode);
+        }
+        if (createdInMonth && (Number(b.pendingAmount) || 0) > 0) {
+          pending += Number(b.pendingAmount) || 0;
+        }
+      } else if (createdInMonth) {
+        const amt = Number(b.totalAmount) || 0;
+        const pend = Number(b.pendingAmount) || 0;
+        const paid = b.paidAmount !== undefined ? Number(b.paidAmount) || 0 : (b.paymentMode === 'Pending' ? 0 : amt);
+        if (pend > 0) pending += pend;
+        if (paid > 0) addSplit(b, paid, b.paymentMode);
       }
     });
 
@@ -1242,24 +1300,36 @@ Generated via Counter365 Cloud POS`;
       bills: Bill[];
     }> = [];
 
-    const todayDateStr = new Date().toISOString().split('T')[0];
+    const todayDateStr = istFmt.format(new Date());
 
     for (let d = startDay; d <= totalDaysInMonth; d++) {
       const dayDateStr = `${reportMonthKey}-${String(d).padStart(2, '0')}`;
       const dayObj = new Date(reportYear, reportMonthIdx, d);
       const weekday = dayObj.toLocaleDateString('en-IN', { weekday: 'short' });
-      const dayBills = mBills.filter((b) => (b.createdAt || '').startsWith(dayDateStr));
-      const dayExp = mExp.filter((e) => (e.expenseDate || e.createdAt || '').startsWith(dayDateStr));
+      const dayBills = mBills.filter(
+        (b) =>
+          toIstDateStr(b.createdAt) === dayDateStr ||
+          (b.collections || []).some((c) => toIstDateStr(c.paidAt) === dayDateStr)
+      );
+      const dayExp = mExp.filter((e) => toIstDateStr(e.expenseDate || e.createdAt) === dayDateStr);
 
       let dSales = 0;
       dayBills.forEach((b) => {
-        const amt = Number(b.totalAmount) || 0;
-        const pend = Number(b.pendingAmount) || 0;
-        const paid = Number(b.paidAmount) || 0;
-        if (b.paymentMode === 'Pending' || pend > 0) {
+        const cols = b.collections || [];
+        if (cols.length > 0) {
+          dSales += cols.reduce(
+            (cs, c) => (toIstDateStr(c.paidAt) === dayDateStr ? cs + (Number(c.amount) || 0) : cs),
+            0
+          );
+          const colSum = cols.reduce((cs, c) => cs + (Number(c.amount) || 0), 0);
+          const upfrontPaid = Math.max(0, Math.round(((Number(b.paidAmount) || 0) - colSum) * 100) / 100);
+          if (upfrontPaid > 0 && toIstDateStr(b.createdAt) === dayDateStr) {
+            dSales += upfrontPaid;
+          }
+        } else if (toIstDateStr(b.createdAt) === dayDateStr) {
+          const amt = Number(b.totalAmount) || 0;
+          const paid = b.paidAmount !== undefined ? Number(b.paidAmount) || 0 : (b.paymentMode === 'Pending' ? 0 : amt);
           dSales += paid;
-        } else {
-          dSales += amt;
         }
       });
       const dExpAmt = dayExp.reduce((s, e) => s + (Number(e.amount) || 0), 0);
@@ -1629,11 +1699,14 @@ Generated via Counter365 POS Cloud`;
     customerName: string;
     customerPhone?: string;
   }) => {
+    if (isSubmittingBillRef.current || isSavingBill) return;
     if (!cart.length) {
       showToast('Add an item to the order first.');
       return;
     }
 
+    isSubmittingBillRef.current = true;
+    setIsSavingBill(true);
     try {
       const cartItemsForService = cart.map((c) => ({
         key: c.key || `${c.itemId}|${c.portion || 'full'}`,
@@ -1749,6 +1822,9 @@ Generated via Counter365 POS Cloud`;
       }
     } catch (err: any) {
       showToast(err?.message || 'Error saving bill.');
+    } finally {
+      isSubmittingBillRef.current = false;
+      setIsSavingBill(false);
     }
   };
 
@@ -1934,14 +2010,20 @@ Generated via Counter365 POS Cloud`;
 
   // Menu Toggle Availability
   const handleToggleMenu = async (item: MenuItem) => {
-    const nextState = !item.isAvailable;
+    const prevState = Boolean(item.isAvailable);
+    const nextState = !prevState;
     setMenuItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, isAvailable: nextState } : m)));
     if (editingMenuItem?.id === item.id) {
       setMenuFormIsAvailable(nextState);
     }
     try {
       await menuService.toggleAvailability(item.id, shop.id, nextState);
-    } catch (err) {
+    } catch (err: any) {
+      setMenuItems((prev) => prev.map((m) => (m.id === item.id ? { ...m, isAvailable: prevState } : m)));
+      if (editingMenuItem?.id === item.id) {
+        setMenuFormIsAvailable(prevState);
+      }
+      showToast(err?.message || 'Failed to update availability.');
       console.error(err);
     }
   };
@@ -3719,22 +3801,24 @@ Generated via Counter365 POS Cloud`;
                     <button
                       type="button"
                       className="btn"
-                      style={{ width: '100%', justifyContent: 'center', padding: '12px 14px' }}
+                      style={{ width: '100%', justifyContent: 'center', padding: '12px 14px', opacity: isSavingBill ? 0.6 : 1 }}
+                      disabled={isSavingBill}
                       onClick={handleSaveAndShare}
                     >
                       <svg viewBox="0 0 24 24" style={{ width: '16px', height: '16px', fill: 'currentColor' }}>
                         <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z" />
                       </svg>
-                      Save and share · {fm(cartTotal)}
+                      {isSavingBill ? 'Saving...' : `Save and share · ${fm(cartTotal)}`}
                     </button>
 
                     <button
                       type="button"
                       className="btn g"
-                      style={{ width: '100%', justifyContent: 'center', padding: '10px 14px' }}
+                      style={{ width: '100%', justifyContent: 'center', padding: '10px 14px', opacity: isSavingBill ? 0.6 : 1 }}
+                      disabled={isSavingBill}
                       onClick={handleSaveAndClose}
                     >
-                      Save and close
+                      {isSavingBill ? 'Saving...' : 'Save and close'}
                     </button>
                   </div>
                 </aside>
@@ -3821,7 +3905,7 @@ Generated via Counter365 POS Cloud`;
                             } as any}
                           >
                             <a
-                              href={`/b/${b.id || (b.billNumber ? encodeURIComponent(b.billNumber) : '')}`}
+                              href={`/b/${b.id || (b.billNumber ? encodeURIComponent(b.billNumber) : '')}${b.receiptToken ? `?t=${encodeURIComponent(b.receiptToken)}` : ''}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               title="Click to view WhatsApp PDF receipt"
@@ -7214,7 +7298,7 @@ Generated via Counter365 POS Cloud`;
             {/* View PDF Receipt Link */}
             <div style={{ marginBottom: '14px' }}>
               <a
-                href={`/b/${savedBillSuccess.id || (savedBillSuccess.billNumber ? encodeURIComponent(savedBillSuccess.billNumber) : '')}`}
+                href={`/b/${savedBillSuccess.id || (savedBillSuccess.billNumber ? encodeURIComponent(savedBillSuccess.billNumber) : '')}${savedBillSuccess.receiptToken ? `?t=${encodeURIComponent(savedBillSuccess.receiptToken)}` : ''}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="btn sm"
